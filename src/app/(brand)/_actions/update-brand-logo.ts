@@ -3,9 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 
-import { auth } from "@/auth";
 import { db } from "@/db/drizzle";
 import { brandKits } from "@/db/schema";
+import { getEffectiveBrand } from "@/lib/effective-brand";
 
 type LogoType =
   | "logoPrimary"
@@ -30,15 +30,10 @@ const VALID_LOGO_TYPES: LogoType[] = [
 ];
 
 export async function updateBrandLogo(input: UpdateBrandLogoInput) {
-  const session = await auth();
+  const { brandId, canAct } = await getEffectiveBrand();
 
-  if (!session?.user || session.user.role !== "brand_admin") {
+  if (!canAct || !brandId) {
     return { error: "Acesso negado" };
-  }
-
-  const brandId = session.user.brandId;
-  if (!brandId) {
-    return { error: "Marca nao identificada" };
   }
 
   if (!VALID_LOGO_TYPES.includes(input.logoType)) {
@@ -46,7 +41,6 @@ export async function updateBrandLogo(input: UpdateBrandLogoInput) {
   }
 
   try {
-    // Verifica se ja existe brand kit
     const [existing] = await db
       .select()
       .from(brandKits)
@@ -54,7 +48,6 @@ export async function updateBrandLogo(input: UpdateBrandLogoInput) {
       .limit(1);
 
     if (existing) {
-      // UPDATE
       await db
         .update(brandKits)
         .set({
@@ -63,7 +56,6 @@ export async function updateBrandLogo(input: UpdateBrandLogoInput) {
         })
         .where(eq(brandKits.brandId, brandId));
     } else {
-      // INSERT (cria brand kit com so esse logo)
       await db.insert(brandKits).values({
         brandId,
         [input.logoType]: input.url,

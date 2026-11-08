@@ -3,24 +3,19 @@
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 
-import { auth } from "@/auth";
 import { db } from "@/db/drizzle";
 import { brands } from "@/db/schema";
+import { getEffectiveBrand } from "@/lib/effective-brand";
 
 interface UpdateBrandSettingsInput {
   showTemplateControls?: boolean;
 }
 
 export async function updateBrandSettings(input: UpdateBrandSettingsInput) {
-  const session = await auth();
+  const { brandId, canAct } = await getEffectiveBrand();
 
-  if (!session?.user || session.user.role !== "brand_admin") {
+  if (!canAct || !brandId) {
     return { error: "Acesso negado" };
-  }
-
-  const brandId = session.user.brandId;
-  if (!brandId) {
-    return { error: "Marca nao identificada" };
   }
 
   try {

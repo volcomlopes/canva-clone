@@ -3,9 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { eq, and } from "drizzle-orm";
 
-import { auth } from "@/auth";
 import { db } from "@/db/drizzle";
 import { invites, users, dealerships } from "@/db/schema";
+import { getEffectiveBrand } from "@/lib/effective-brand";
 
 interface CreateInviteInput {
   email: string;
@@ -13,35 +13,27 @@ interface CreateInviteInput {
   dealershipId?: string;
 }
 
-// Gera token aleatório seguro
 const generateToken = (): string => {
   return crypto.randomUUID().replace(/-/g, "");
 };
 
 export async function createInvite(input: CreateInviteInput) {
-  // 🔒 Verifica permissão
-  const session = await auth();
-  if (!session?.user || session.user.role !== "brand_admin") {
+  const { brandId, canAct } = await getEffectiveBrand();
+
+  if (!canAct || !brandId) {
     return { error: "Acesso negado" };
   }
 
-  const brandId = session.user.brandId;
-  if (!brandId) {
-    return { error: "Marca não identificada" };
-  }
-
-  // ✅ Validações
   const email = input.email.trim().toLowerCase();
 
   if (!email) {
-    return { error: "Email é obrigatório" };
+    return { error: "Email e obrigatorio" };
   }
 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return { error: "Email inválido" };
+    return { error: "Email invalido" };
   }
 
-  // Verifica se já tem usuário com esse email na marca
   const [existingUser] = await db
     .select()
     .from(users)
@@ -49,10 +41,9 @@ export async function createInvite(input: CreateInviteInput) {
     .limit(1);
 
   if (existingUser && existingUser.brandId === brandId) {
-    return { error: "Esse email já é usuário da sua marca" };
+    return { error: "Esse email ja e usuario da sua marca" };
   }
 
-  // Verifica se já tem convite pendente
   const [existingInvite] = await db
     .select()
     .from(invites)
@@ -66,10 +57,9 @@ export async function createInvite(input: CreateInviteInput) {
     .limit(1);
 
   if (existingInvite) {
-    return { error: "Já existe um convite pendente pra esse email" };
+    return { error: "Ja existe um convite pendente pra esse email" };
   }
 
-  // Se passou dealershipId, valida que pertence à marca
   if (input.dealershipId) {
     const [dealership] = await db
       .select()
@@ -83,12 +73,11 @@ export async function createInvite(input: CreateInviteInput) {
       .limit(1);
 
     if (!dealership) {
-      return { error: "Unidade inválida" };
+      return { error: "Unidade invalida" };
     }
   }
 
   try {
-    // Token expira em 7 dias
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 7);
 

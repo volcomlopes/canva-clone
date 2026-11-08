@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { eq } from "drizzle-orm";
+import { getCookie } from "hono/cookie";
 import { verifyAuth } from "@hono/auth-js";
 
 import { db } from "@/db/drizzle";
@@ -22,7 +23,16 @@ const app = new Hono().get("/", verifyAuth(), async (c) => {
     .where(eq(users.id, auth.token.id as string))
     .limit(1);
 
-  if (!dbUser || !dbUser.brandId) {
+  if (!dbUser) {
+    return c.json({ data: null });
+  }
+
+  let effectiveBrandId = dbUser.brandId;
+  if (dbUser.role === "super_admin") {
+    effectiveBrandId = getCookie(c, "acting_brand_id") || null;
+  }
+
+  if (!effectiveBrandId) {
     return c.json({ data: null });
   }
 
@@ -31,17 +41,23 @@ const app = new Hono().get("/", verifyAuth(), async (c) => {
       showTemplateControls: brands.showTemplateControls,
     })
     .from(brands)
-    .where(eq(brands.id, dbUser.brandId))
+    .where(eq(brands.id, effectiveBrandId))
     .limit(1);
 
   if (!brand) {
     return c.json({ data: null });
   }
 
+  // super_admin atuando como marca age como brand_admin no editor.
+  // Sem isso, controles que checam === "brand_admin" (ex: toolbar) somem.
+  const isImpersonating =
+    dbUser.role === "super_admin" && !!getCookie(c, "acting_brand_id");
+  const effectiveUserRole = isImpersonating ? "brand_admin" : dbUser.role;
+
   return c.json({
     data: {
       showTemplateControls: brand.showTemplateControls,
-      userRole: dbUser.role,
+      userRole: effectiveUserRole,
       userId: dbUser.id,
     },
   });

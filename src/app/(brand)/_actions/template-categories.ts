@@ -3,40 +3,25 @@
 import { revalidatePath } from "next/cache";
 import { eq, and, asc } from "drizzle-orm";
 
-import { auth } from "@/auth";
 import { db } from "@/db/drizzle";
 import { templateCategories, projects } from "@/db/schema";
+import { getEffectiveBrand } from "@/lib/effective-brand";
 
-// Roles que podem GERENCIAR pastas (criar/renomear/excluir/mover).
-// Pra liberar dealership_admin no futuro: adicione "dealership_admin" aqui.
-const ALLOWED_ROLES = ["brand_admin", "super_admin"];
-
-// Contexto pra GERENCIAR: exige role de admin.
+// Contexto pra GERENCIAR: exige poder de acao (brand_admin ou super_admin atuando).
 async function getBrandContext() {
-  const session = await auth();
+  const { brandId, canAct } = await getEffectiveBrand();
 
-  if (!session?.user || !ALLOWED_ROLES.includes(session.user.role)) {
+  if (!canAct || !brandId) {
     return { error: "Acesso negado" as const };
-  }
-
-  const brandId = session.user.brandId;
-  if (!brandId) {
-    return { error: "Marca nao identificada" as const };
   }
 
   return { brandId };
 }
 
-// Contexto pra LER: qualquer usuario com brandId (inclui vendedor).
-// Ver as pastas ajuda a se localizar; nao permite gerenciar.
+// Contexto pra LER: qualquer usuario com marca efetiva (inclui vendedor).
 async function getReadContext() {
-  const session = await auth();
+  const { brandId } = await getEffectiveBrand();
 
-  if (!session?.user) {
-    return { error: "Acesso negado" as const };
-  }
-
-  const brandId = session.user.brandId;
   if (!brandId) {
     return { error: "Marca nao identificada" as const };
   }

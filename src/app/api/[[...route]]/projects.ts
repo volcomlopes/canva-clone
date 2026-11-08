@@ -1,11 +1,26 @@
 import { z } from "zod";
 import { Hono } from "hono";
 import { eq, and, or, desc, asc } from "drizzle-orm";
+import { getCookie } from "hono/cookie";
 import { verifyAuth } from "@hono/auth-js";
 import { zValidator } from "@hono/zod-validator";
+import type { Context } from "hono";
 
 import { db } from "@/db/drizzle";
 import { projects, projectsInsertSchema, users } from "@/db/schema";
+
+// Marca efetiva no contexto Hono:
+// super_admin usa a marca do cookie (atuando); os demais, a propria.
+function resolveEffectiveBrandId(
+  c: Context,
+  dbUser: { brandId: string | null; role: string | null } | undefined
+): string | null {
+  if (!dbUser) return null;
+  if (dbUser.role === "super_admin") {
+    return getCookie(c, "acting_brand_id") || null;
+  }
+  return dbUser.brandId;
+}
 
 const app = new Hono()
   .get(
@@ -27,12 +42,14 @@ const app = new Hono()
       }
 
       const [dbUser] = await db
-        .select({ brandId: users.brandId })
+        .select({ brandId: users.brandId, role: users.role })
         .from(users)
         .where(eq(users.id, auth.token.id as string))
         .limit(1);
 
-      if (!dbUser?.brandId) {
+      const effectiveBrandId = resolveEffectiveBrandId(c, dbUser);
+
+      if (!effectiveBrandId) {
         return c.json({ data: [] });
       }
 
@@ -43,7 +60,7 @@ const app = new Hono()
         .where(
           and(
             eq(projects.isTemplate, true),
-            eq(projects.brandId, dbUser.brandId),
+            eq(projects.brandId, effectiveBrandId),
             or(
               eq(projects.templateVisibility, "official"),
               and(
@@ -95,7 +112,7 @@ const app = new Hono()
 
       const isAdmin = dbUser?.role === "brand_admin" || dbUser?.role === "super_admin";
       const isOwner = target.userId === auth.token.id;
-      const isSameBrand = target.brandId === dbUser?.brandId;
+      const isSameBrand = target.brandId === resolveEffectiveBrandId(c, dbUser);
 
       // REGRAS DE PERMISSAO:
       // 1. Templates oficiais: so admin da MESMA marca pode deletar
@@ -247,7 +264,7 @@ const app = new Hono()
 
       const isAdmin = dbUser?.role === "brand_admin" || dbUser?.role === "super_admin";
       const isOwner = target.userId === auth.token.id;
-      const isSameBrand = target.brandId === dbUser?.brandId;
+      const isSameBrand = target.brandId === resolveEffectiveBrandId(c, dbUser);
 
       // REGRAS DE PERMISSAO:
       // 1. Template oficial: so admin da MESMA marca
@@ -295,7 +312,7 @@ const app = new Hono()
 
       // Busca o brandId do usuario logado
       const [dbUser] = await db
-        .select({ brandId: users.brandId })
+        .select({ brandId: users.brandId, role: users.role })
         .from(users)
         .where(eq(users.id, auth.token.id as string))
         .limit(1);
@@ -311,6 +328,7 @@ const app = new Hono()
         return c.json({ error: "Not found" }, 404);
       }
 
+      const effectiveBrandId = resolveEffectiveBrandId(c, dbUser);
       const isOwner = target.userId === auth.token.id;
 
       // Template oficial da MESMA marca: pode ler (mesmo nao sendo dono).
@@ -320,7 +338,7 @@ const app = new Hono()
         target.isTemplate === true &&
         target.templateVisibility === "official" &&
         !!target.brandId &&
-        target.brandId === dbUser?.brandId;
+        target.brandId === effectiveBrandId;
 
       if (!isOwner && !isOfficialSameBrand) {
         return c.json({ error: "Not found" }, 404);
@@ -425,12 +443,14 @@ const app = new Hono()
         .where(eq(users.id, auth.token.id as string))
         .limit(1);
 
-      if (!dbUser?.brandId) {
+      const effectiveBrandId = resolveEffectiveBrandId(c, dbUser);
+
+      if (!effectiveBrandId) {
         return c.json({ error: "Marca nao identificada" }, 400);
       }
 
       // Define visibility baseado no role
-      const isAdmin = dbUser.role === "brand_admin" || dbUser.role === "super_admin";
+      const isAdmin = dbUser?.role === "brand_admin" || dbUser?.role === "super_admin";
       const visibility = isAdmin ? "official" : "personal";
 
       // Busca projeto original
@@ -469,7 +489,7 @@ const app = new Hono()
             and(
               eq(projects.id, targetId),
               eq(projects.isTemplate, true),
-              eq(projects.brandId, dbUser.brandId),
+              eq(projects.brandId, effectiveBrandId),
             ),
           )
           .limit(1);
@@ -529,7 +549,7 @@ const app = new Hono()
           height: project.height,
           thumbnailUrl: body.thumbnailUrl || project.thumbnailUrl,
           userId: auth.token.id,
-          brandId: dbUser.brandId,
+          brandId: effectiveBrandId,
           isTemplate: true,
           isPro: false,
           templateVisibility: visibility,
@@ -565,12 +585,14 @@ const app = new Hono()
       }
 
       const [dbUser] = await db
-        .select({ brandId: users.brandId })
+        .select({ brandId: users.brandId, role: users.role })
         .from(users)
         .where(eq(users.id, auth.token.id as string))
         .limit(1);
 
-      if (!dbUser?.brandId) {
+      const effectiveBrandId = resolveEffectiveBrandId(c, dbUser);
+
+      if (!effectiveBrandId) {
         return c.json({ error: "Marca nao identificada" }, 400);
       }
 
@@ -582,7 +604,7 @@ const app = new Hono()
           and(
             eq(projects.id, id),
             eq(projects.isTemplate, true),
-            eq(projects.brandId, dbUser.brandId),
+            eq(projects.brandId, effectiveBrandId),
             or(
               eq(projects.templateVisibility, "official"),
               and(
@@ -607,7 +629,7 @@ const app = new Hono()
           height: template.height,
           thumbnailUrl: template.thumbnailUrl,
           userId: auth.token.id,
-          brandId: dbUser.brandId,
+          brandId: effectiveBrandId,
           isTemplate: false,
           isPro: false,
           sourceTemplateId: template.id,

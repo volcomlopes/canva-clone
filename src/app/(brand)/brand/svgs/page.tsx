@@ -1,16 +1,15 @@
 import { eq, desc } from "drizzle-orm";
 import { Shapes } from "lucide-react";
 
-import { auth } from "@/auth";
 import { db } from "@/db/drizzle";
 import { brandSvgs } from "@/db/schema";
+import { getEffectiveBrand } from "@/lib/effective-brand";
 
 import { SvgsUploader } from "@/app/(brand)/_components/svgs-uploader";
 import { SvgCard } from "@/app/(brand)/_components/svg-card";
 
 export default async function BrandSvgsPage() {
-  const session = await auth();
-  const brandId = session?.user?.brandId;
+  const { brandId } = await getEffectiveBrand();
 
   const svgs = await db
     .select()

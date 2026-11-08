@@ -2,9 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 
-import { auth } from "@/auth";
 import { db } from "@/db/drizzle";
 import { brandSvgs } from "@/db/schema";
+import { getEffectiveBrand } from "@/lib/effective-brand";
+import { auth } from "@/auth";
 
 interface SvgInput {
   url: string;
@@ -18,14 +19,11 @@ interface CreateBrandSvgsInput {
 
 export async function createBrandSvgs(input: CreateBrandSvgsInput) {
   const session = await auth();
+  const { brandId, canAct } = await getEffectiveBrand();
 
-  if (!session?.user || session.user.role !== "brand_admin") {
+  // Aceita brand_admin na propria marca OU super_admin atuando numa marca
+  if (!canAct || !brandId) {
     return { error: "Acesso negado" };
-  }
-
-  const brandId = session.user.brandId;
-  if (!brandId) {
-    return { error: "Marca nao identificada" };
   }
 
   if (!input.svgs || input.svgs.length === 0) {
@@ -41,7 +39,7 @@ export async function createBrandSvgs(input: CreateBrandSvgsInput) {
           url: svg.url,
           fileName: svg.fileName,
           fileSize: String(svg.fileSize),
-          uploadedBy: session.user!.id,
+          uploadedBy: session?.user?.id,
         }))
       )
       .returning();

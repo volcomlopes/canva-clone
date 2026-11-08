@@ -9,6 +9,7 @@ import {
 
 import { db } from "@/db/drizzle";
 import { brands, dealerships, users } from "@/db/schema";
+import { ActAsBrandButton } from "@/app/(admin)/_components/act-as-brand-button";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -137,6 +138,11 @@ export default async function BrandsPage() {
                     <p className="text-xs text-slate-500">usuários</p>
                   </div>
                 </div>
+              </div>
+
+              {/* Atuar como marca */}
+              <div className="mt-4 pt-4 border-t border-slate-100 flex justify-end">
+                <ActAsBrandButton brandId={brand.id} brandName={brand.name} />
               </div>
             </Link>
           ))}

@@ -1,6 +1,7 @@
 import { createUploadthing, type FileRouter } from "uploadthing/next";
 import { UploadThingError } from "uploadthing/server";
 import { auth } from "@/auth";
+import { getEffectiveBrand } from "@/lib/effective-brand";
 
 const f = createUploadthing();
 
@@ -30,17 +31,16 @@ export const ourFileRouter = {
         throw new UploadThingError("Unauthorized");
       }
 
-      if (session.user.role !== "brand_admin") {
-        throw new UploadThingError("Apenas admins da marca podem subir assets");
-      }
+      // brand_admin na propria marca OU super_admin atuando numa marca
+      const { brandId, canAct } = await getEffectiveBrand();
 
-      if (!session.user.brandId) {
-        throw new UploadThingError("Marca nao identificada");
+      if (!canAct || !brandId) {
+        throw new UploadThingError("Sem permissao para subir assets");
       }
 
       return {
         userId: session.user.id,
-        brandId: session.user.brandId,
+        brandId: brandId,
       };
     })
     .onUploadComplete(async ({ metadata, file }) => {
@@ -67,17 +67,15 @@ export const ourFileRouter = {
         throw new UploadThingError("Unauthorized");
       }
 
-      if (session.user.role !== "brand_admin") {
-        throw new UploadThingError("Apenas admins da marca podem subir logos");
-      }
+      const { brandId, canAct } = await getEffectiveBrand();
 
-      if (!session.user.brandId) {
-        throw new UploadThingError("Marca nao identificada");
+      if (!canAct || !brandId) {
+        throw new UploadThingError("Sem permissao para subir logos");
       }
 
       return {
         userId: session.user.id,
-        brandId: session.user.brandId,
+        brandId: brandId,
       };
     })
     .onUploadComplete(async ({ metadata, file }) => {
@@ -89,7 +87,7 @@ export const ourFileRouter = {
       };
     }),
 
-    // Rota: upload de vetores SVG da marca (1 por vez)
+  // Rota: upload de vetores SVG da marca
   brandSvgsUploader: f({
     "image/svg+xml": {
       maxFileSize: "2MB",
@@ -103,17 +101,15 @@ export const ourFileRouter = {
         throw new UploadThingError("Unauthorized");
       }
 
-      if (session.user.role !== "brand_admin") {
-        throw new UploadThingError("Apenas admins da marca podem subir vetores");
-      }
+      const { brandId, canAct } = await getEffectiveBrand();
 
-      if (!session.user.brandId) {
-        throw new UploadThingError("Marca nao identificada");
+      if (!canAct || !brandId) {
+        throw new UploadThingError("Sem permissao para subir vetores");
       }
 
       return {
         userId: session.user.id,
-        brandId: session.user.brandId,
+        brandId: brandId,
       };
     })
     .onUploadComplete(async ({ metadata, file }) => {
@@ -140,14 +136,17 @@ export const ourFileRouter = {
         throw new UploadThingError("Unauthorized");
       }
 
-      if (!session.user.brandId) {
+      // Aceita brandId proprio (vendedor/admin) OU marca atuada (super_admin)
+      const { brandId } = await getEffectiveBrand();
+      const effectiveBrandId = brandId || session.user.brandId;
+
+      if (!effectiveBrandId) {
         throw new UploadThingError("Marca nao identificada");
       }
 
-      // Qualquer role pode gerar thumb (admin gera oficiais, vendedor gera pessoais)
       return {
         userId: session.user.id,
-        brandId: session.user.brandId,
+        brandId: effectiveBrandId,
       };
     })
     .onUploadComplete(async ({ metadata, file }) => {

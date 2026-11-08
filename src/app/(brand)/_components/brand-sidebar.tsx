@@ -11,6 +11,7 @@ import {
   PaletteIcon,
   SettingsIcon,
   ArrowLeftIcon,
+  StickerIcon,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -35,6 +36,11 @@ const menuItems = [
     label: "Biblioteca",
     href: "/brand/assets",
     icon: ImageIcon,
+  },
+  {
+    label: "Vetores",
+    href: "/brand/svgs",
+    icon: StickerIcon,
   },
   {
     label: "Brand Kit",

@@ -5,9 +5,9 @@ import {
   FolderIcon,
 } from "lucide-react";
 
-import { auth } from "@/auth";
 import { db } from "@/db/drizzle";
 import { brandAssets } from "@/db/schema";
+import { getEffectiveBrand } from "@/lib/effective-brand";
 
 import { AssetsUploader } from "@/app/(brand)/_components/assets-uploader";
 import { AssetCard } from "@/app/(brand)/_components/asset-card";
@@ -29,8 +29,7 @@ const formatBytes = (bytes: number): string => {
 };
 
 export default async function BrandAssetsPage() {
-  const session = await auth();
-  const brandId = session?.user?.brandId;
+  const { brandId } = await getEffectiveBrand();
 
   const assets = await db
     .select()

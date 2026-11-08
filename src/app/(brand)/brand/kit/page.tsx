@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
 import { PaletteIcon } from "lucide-react";
 
-import { auth } from "@/auth";
 import { db } from "@/db/drizzle";
 import { brandKits } from "@/db/schema";
+import { getEffectiveBrand } from "@/lib/effective-brand";
 
 import { BrandKitTabs } from "@/app/(brand)/_components/brand-kit-tabs";
 
@@ -13,8 +13,7 @@ interface ExtraColor {
 }
 
 export default async function BrandKitPage() {
-  const session = await auth();
-  const brandId = session?.user?.brandId;
+  const { brandId } = await getEffectiveBrand();
 
   let kit = null;
 

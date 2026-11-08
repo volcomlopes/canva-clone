@@ -3,9 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { eq, and } from "drizzle-orm";
 
-import { auth } from "@/auth";
 import { db } from "@/db/drizzle";
 import { dealerships } from "@/db/schema";
+import { getEffectiveBrand } from "@/lib/effective-brand";
 
 interface UpdateDealershipInput {
   id: string;
@@ -18,27 +18,20 @@ interface UpdateDealershipInput {
 }
 
 export async function updateDealership(input: UpdateDealershipInput) {
-  // 🔒 Verifica permissão
-  const session = await auth();
-  if (!session?.user || session.user.role !== "brand_admin") {
+  const { brandId, canAct } = await getEffectiveBrand();
+
+  if (!canAct || !brandId) {
     return { error: "Acesso negado" };
   }
 
-  const brandId = session.user.brandId;
-  if (!brandId) {
-    return { error: "Marca não identificada" };
-  }
-
-  // ✅ Validações
   if (!input.name.trim()) {
-    return { error: "Nome é obrigatório" };
+    return { error: "Nome e obrigatorio" };
   }
   if (input.cnpj && input.cnpj.replace(/\D/g, "").length !== 14) {
-    return { error: "CNPJ deve ter 14 dígitos" };
+    return { error: "CNPJ deve ter 14 digitos" };
   }
 
   try {
-    // 🛡️ Atualiza SÓ se for da marca do user
     await db
       .update(dealerships)
       .set({
@@ -62,7 +55,7 @@ export async function updateDealership(input: UpdateDealershipInput) {
     return { success: true };
   } catch (error: any) {
     if (error?.message?.includes("unique")) {
-      return { error: "Já existe outra unidade com esse CNPJ." };
+      return { error: "Ja existe outra unidade com esse CNPJ." };
     }
     return { error: "Erro ao atualizar unidade." };
   }

@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { AlertTriangle, Loader, Shapes, X } from "lucide-react";
-import { useSession } from "next-auth/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -11,6 +10,7 @@ import { ToolSidebarClose } from "@/features/editor/components/tool-sidebar-clos
 import { ToolSidebarHeader } from "@/features/editor/components/tool-sidebar-header";
 
 import { useGetBrandSvgs } from "@/features/brand-svgs/api/use-get-brand-svgs";
+import { useGetBrandSettings } from "@/features/brand-settings/api/use-get-brand-settings";
 import { createBrandSvgs } from "@/app/(brand)/_actions/create-brand-svgs";
 import { deleteBrandSvg } from "@/app/(brand)/_actions/delete-brand-svg";
 
@@ -29,13 +29,16 @@ export const BrandSvgsSidebar = ({
   activeTool,
   onChangeActiveTool,
 }: BrandSvgsSidebarProps) => {
-  const session = useSession();
   const queryClient = useQueryClient();
   const { data: svgs, isLoading, isError } = useGetBrandSvgs();
+  const { data: brandSettings } = useGetBrandSettings();
 
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const isBrandAdmin = session.data?.user?.role === "brand_admin";
+  // Fonte unica: o userRole da rota brand-settings ja traduz
+  // super_admin atuando -> brand_admin. Assim admin real e super_admin
+  // atuando veem os controles; vendedor nao.
+  const isBrandAdmin = brandSettings?.userRole === "brand_admin";
 
   const onClose = () => {
     onChangeActiveTool("select");
@@ -80,7 +83,7 @@ export const BrandSvgsSidebar = ({
         description="Icones e vetores oficiais da marca"
       />
 
-      {/* Upload - so para brand_admin */}
+      {/* Upload - admin da marca OU super_admin atuando */}
       {isBrandAdmin && (
         <div className="p-4 border-b">
           <UploadButton

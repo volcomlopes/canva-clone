@@ -6,13 +6,12 @@ import {
   TrendingUpIcon,
 } from "lucide-react";
 
-import { auth } from "@/auth";
 import { db } from "@/db/drizzle";
 import { brands, dealerships, users } from "@/db/schema";
+import { getEffectiveBrand } from "@/lib/effective-brand";
 
 export default async function BrandDashboardPage() {
-  const session = await auth();
-  const brandId = session?.user?.brandId;
+  const { brandId } = await getEffectiveBrand();
 
   // Busca dados da marca do usuário
   const [brand] = await db

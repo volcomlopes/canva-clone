@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { db } from "@/db/drizzle";
 import { brandAssets } from "@/db/schema";
+import { getEffectiveBrand } from "@/lib/effective-brand";
 
 interface AssetInput {
   url: string;
@@ -19,14 +20,10 @@ interface CreateAssetsInput {
 
 export async function createAssets(input: CreateAssetsInput) {
   const session = await auth();
+  const { brandId, canAct } = await getEffectiveBrand();
 
-  if (!session?.user || session.user.role !== "brand_admin") {
+  if (!canAct || !brandId) {
     return { error: "Acesso negado" };
-  }
-
-  const brandId = session.user.brandId;
-  if (!brandId) {
-    return { error: "Marca nao identificada" };
   }
 
   if (!input.assets || input.assets.length === 0) {
@@ -43,7 +40,7 @@ export async function createAssets(input: CreateAssetsInput) {
           category: asset.category,
           fileName: asset.fileName,
           fileSize: String(asset.fileSize),
-          uploadedBy: session.user!.id,
+          uploadedBy: session?.user?.id,
         }))
       )
       .returning();

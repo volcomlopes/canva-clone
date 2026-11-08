@@ -2,9 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 
-import { auth } from "@/auth";
 import { db } from "@/db/drizzle";
 import { dealerships } from "@/db/schema";
+import { getEffectiveBrand } from "@/lib/effective-brand";
 
 interface CreateDealershipInput {
   name: string;
@@ -16,33 +16,25 @@ interface CreateDealershipInput {
 }
 
 export async function createDealership(input: CreateDealershipInput) {
-  // 🔒 Verifica permissão
-  const session = await auth();
-  if (!session?.user || session.user.role !== "brand_admin") {
+  const { brandId, canAct } = await getEffectiveBrand();
+
+  if (!canAct || !brandId) {
     return { error: "Acesso negado" };
   }
 
-  const brandId = session.user.brandId;
-  if (!brandId) {
-    return { error: "Marca não identificada" };
-  }
-
-  // ✅ Validações
   if (!input.name.trim()) {
-    return { error: "Nome é obrigatório" };
+    return { error: "Nome e obrigatorio" };
   }
 
-  // Validação básica de CNPJ (se informado)
   if (input.cnpj && input.cnpj.replace(/\D/g, "").length !== 14) {
-    return { error: "CNPJ deve ter 14 dígitos" };
+    return { error: "CNPJ deve ter 14 digitos" };
   }
 
   try {
-    // 💾 Insere no banco — IMPORTANTE: brandId vem do JWT!
     const [newDealership] = await db
       .insert(dealerships)
       .values({
-        brandId, // 🎯 vinculado à marca do usuário logado
+        brandId,
         name: input.name.trim(),
         cnpj: input.cnpj?.trim() || null,
         city: input.city?.trim() || null,
@@ -53,13 +45,12 @@ export async function createDealership(input: CreateDealershipInput) {
       })
       .returning();
 
-    // 🔄 Atualiza listagem
     revalidatePath("/brand/dealerships");
 
     return { success: true, dealershipId: newDealership.id };
   } catch (error: any) {
     if (error?.message?.includes("unique")) {
-      return { error: "Já existe uma unidade com esse CNPJ." };
+      return { error: "Ja existe uma unidade com esse CNPJ." };
     }
     return { error: "Erro ao criar unidade. Tente novamente." };
   }

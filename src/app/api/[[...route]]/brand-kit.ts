@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { eq } from "drizzle-orm";
+import { getCookie } from "hono/cookie";
 import { verifyAuth } from "@hono/auth-js";
 
 import { db } from "@/db/drizzle";
@@ -13,19 +14,28 @@ const app = new Hono().get("/", verifyAuth(), async (c) => {
   }
 
   const [dbUser] = await db
-    .select({ brandId: users.brandId })
+    .select({ brandId: users.brandId, role: users.role })
     .from(users)
     .where(eq(users.id, auth.token.id as string))
     .limit(1);
 
-  if (!dbUser || !dbUser.brandId) {
+  if (!dbUser) {
+    return c.json({ data: null });
+  }
+
+  let effectiveBrandId = dbUser.brandId;
+  if (dbUser.role === "super_admin") {
+    effectiveBrandId = getCookie(c, "acting_brand_id") || null;
+  }
+
+  if (!effectiveBrandId) {
     return c.json({ data: null });
   }
 
   const [kit] = await db
     .select()
     .from(brandKits)
-    .where(eq(brandKits.brandId, dbUser.brandId))
+    .where(eq(brandKits.brandId, effectiveBrandId))
     .limit(1);
 
   if (!kit) {

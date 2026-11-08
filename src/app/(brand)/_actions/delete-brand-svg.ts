@@ -3,24 +3,19 @@
 import { revalidatePath } from "next/cache";
 import { eq, and } from "drizzle-orm";
 
-import { auth } from "@/auth";
 import { db } from "@/db/drizzle";
 import { brandSvgs } from "@/db/schema";
+import { getEffectiveBrand } from "@/lib/effective-brand";
 
 interface DeleteBrandSvgInput {
   id: string;
 }
 
 export async function deleteBrandSvg(input: DeleteBrandSvgInput) {
-  const session = await auth();
+  const { brandId, canAct } = await getEffectiveBrand();
 
-  if (!session?.user || session.user.role !== "brand_admin") {
+  if (!canAct || !brandId) {
     return { error: "Acesso negado" };
-  }
-
-  const brandId = session.user.brandId;
-  if (!brandId) {
-    return { error: "Marca nao identificada" };
   }
 
   if (!input.id) {

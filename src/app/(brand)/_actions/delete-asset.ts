@@ -3,20 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { eq, and } from "drizzle-orm";
 
-import { auth } from "@/auth";
 import { db } from "@/db/drizzle";
 import { brandAssets } from "@/db/schema";
+import { getEffectiveBrand } from "@/lib/effective-brand";
 
 export async function deleteAsset(assetId: string) {
-  const session = await auth();
+  const { brandId, canAct } = await getEffectiveBrand();
 
-  if (!session?.user || session.user.role !== "brand_admin") {
+  if (!canAct || !brandId) {
     return { error: "Acesso negado" };
-  }
-
-  const brandId = session.user.brandId;
-  if (!brandId) {
-    return { error: "Marca nao identificada" };
   }
 
   if (!assetId) {

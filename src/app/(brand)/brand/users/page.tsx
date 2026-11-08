@@ -7,9 +7,9 @@ import {
   ClockIcon,
 } from "lucide-react";
 
-import { auth } from "@/auth";
 import { db } from "@/db/drizzle";
 import { users, dealerships, invites } from "@/db/schema";
+import { getEffectiveBrand } from "@/lib/effective-brand";
 
 import { Badge } from "@/components/ui/badge";
 
@@ -40,8 +40,7 @@ const getRoleIcon = (role: string) => {
 };
 
 export default async function BrandUsersPage() {
-  const session = await auth();
-  const brandId = session?.user?.brandId;
+  const { brandId } = await getEffectiveBrand();
 
   const brandUsers = await db
     .select()

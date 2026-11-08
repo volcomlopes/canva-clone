@@ -1,15 +1,14 @@
 import { eq } from "drizzle-orm";
 import { SettingsIcon } from "lucide-react";
 
-import { auth } from "@/auth";
 import { db } from "@/db/drizzle";
 import { brands } from "@/db/schema";
+import { getEffectiveBrand } from "@/lib/effective-brand";
 
 import { BrandSettingsForm } from "@/app/(brand)/_components/brand-settings-form";
 
 export default async function BrandSettingsPage() {
-  const session = await auth();
-  const brandId = session?.user?.brandId;
+  const { brandId } = await getEffectiveBrand();
 
   let brand = null;
 

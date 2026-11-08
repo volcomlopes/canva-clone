@@ -3,9 +3,9 @@ import { notFound } from "next/navigation";
 import { eq, and } from "drizzle-orm";
 import { ArrowLeftIcon } from "lucide-react";
 
-import { auth } from "@/auth";
 import { db } from "@/db/drizzle";
 import { dealerships } from "@/db/schema";
+import { getEffectiveBrand } from "@/lib/effective-brand";
 
 import { DealershipForm } from "../../../../_components/dealership-form";
 
@@ -18,8 +18,7 @@ interface EditDealershipPageProps {
 export default async function EditDealershipPage({
   params,
 }: EditDealershipPageProps) {
-  const session = await auth();
-  const brandId = session?.user?.brandId;
+  const { brandId } = await getEffectiveBrand();
 
   // 🛡️ Busca SÓ se for da marca do user
   const [dealership] = await db

@@ -3,10 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 
-import { auth } from "@/auth";
 import { db } from "@/db/drizzle";
 import { brandKits } from "@/db/schema";
 import { GOOGLE_FONTS } from "@/features/brand-kit/google-fonts";
+import { getEffectiveBrand } from "@/lib/effective-brand";
 
 interface UpdateBrandFontsInput {
   fontHeading?: string | null;
@@ -21,18 +21,12 @@ const isValidFont = (fontName: string | null | undefined): boolean => {
 };
 
 export async function updateBrandFonts(input: UpdateBrandFontsInput) {
-  const session = await auth();
+  const { brandId, canAct } = await getEffectiveBrand();
 
-  if (!session?.user || session.user.role !== "brand_admin") {
+  if (!canAct || !brandId) {
     return { error: "Acesso negado" };
   }
 
-  const brandId = session.user.brandId;
-  if (!brandId) {
-    return { error: "Marca nao identificada" };
-  }
-
-  // Valida cada fonte (se passada)
   const slots: (keyof UpdateBrandFontsInput)[] = [
     "fontHeading",
     "fontSubheading",

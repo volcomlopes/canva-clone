@@ -3,9 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { eq, and } from "drizzle-orm";
 
-import { auth } from "@/auth";
 import { db } from "@/db/drizzle";
 import { dealerships } from "@/db/schema";
+import { getEffectiveBrand } from "@/lib/effective-brand";
 
 interface ToggleDealershipStatusInput {
   id: string;
@@ -13,14 +13,10 @@ interface ToggleDealershipStatusInput {
 }
 
 export async function toggleDealershipStatus(input: ToggleDealershipStatusInput) {
-  const session = await auth();
-  if (!session?.user || session.user.role !== "brand_admin") {
-    return { error: "Acesso negado" };
-  }
+  const { brandId, canAct } = await getEffectiveBrand();
 
-  const brandId = session.user.brandId;
-  if (!brandId) {
-    return { error: "Marca não identificada" };
+  if (!canAct || !brandId) {
+    return { error: "Acesso negado" };
   }
 
   try {

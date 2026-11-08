@@ -3,9 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 
-import { auth } from "@/auth";
 import { db } from "@/db/drizzle";
 import { brandKits } from "@/db/schema";
+import { getEffectiveBrand } from "@/lib/effective-brand";
 
 interface ExtraColor {
   name: string;
@@ -26,18 +26,12 @@ const isValidHex = (hex: string): boolean => {
 };
 
 export async function upsertBrandKit(input: UpsertBrandKitInput) {
-  const session = await auth();
+  const { brandId, canAct } = await getEffectiveBrand();
 
-  if (!session?.user || session.user.role !== "brand_admin") {
+  if (!canAct || !brandId) {
     return { error: "Acesso negado" };
   }
 
-  const brandId = session.user.brandId;
-  if (!brandId) {
-    return { error: "Marca nao identificada" };
-  }
-
-  // Valida cores fixas
   const colorFields = [
     input.colorPrimary,
     input.colorSecondary,
@@ -52,7 +46,6 @@ export async function upsertBrandKit(input: UpsertBrandKitInput) {
     }
   }
 
-  // Valida cores extras
   if (input.colorsExtra) {
     for (const c of input.colorsExtra) {
       if (!isValidHex(c.hex)) {
@@ -65,7 +58,6 @@ export async function upsertBrandKit(input: UpsertBrandKitInput) {
   }
 
   try {
-    // Verifica se ja existe brand kit pra essa marca
     const [existing] = await db
       .select()
       .from(brandKits)
@@ -85,13 +77,11 @@ export async function upsertBrandKit(input: UpsertBrandKitInput) {
     };
 
     if (existing) {
-      // UPDATE
       await db
         .update(brandKits)
         .set(values)
         .where(eq(brandKits.brandId, brandId));
     } else {
-      // INSERT
       await db.insert(brandKits).values({
         brandId,
         ...values,

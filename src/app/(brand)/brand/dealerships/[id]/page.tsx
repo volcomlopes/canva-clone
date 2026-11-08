@@ -13,9 +13,10 @@ import {
   FileTextIcon,
 } from "lucide-react";
 
-import { auth } from "@/auth";
 import { db } from "@/db/drizzle";
 import { dealerships, users } from "@/db/schema";
+import { getEffectiveBrand } from "@/lib/effective-brand";
+
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -62,8 +63,7 @@ const formatPhone = (phone: string | null): string => {
 export default async function DealershipDetailsPage({
   params,
 }: DealershipDetailsPageProps) {
-  const session = await auth();
-  const brandId = session?.user?.brandId;
+  const { brandId } = await getEffectiveBrand();
 
   const [dealership] = await db
     .select()

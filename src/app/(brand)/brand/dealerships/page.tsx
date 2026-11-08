@@ -9,16 +9,15 @@ import {
   PhoneIcon,
 } from "lucide-react";
 
-import { auth } from "@/auth";
 import { db } from "@/db/drizzle";
 import { dealerships, users } from "@/db/schema";
+import { getEffectiveBrand } from "@/lib/effective-brand";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
 export default async function BrandDealershipsPage() {
-  const session = await auth();
-  const brandId = session?.user?.brandId;
+const { brandId } = await getEffectiveBrand();
 
   // 🔍 Busca unidades DA MARCA do usuário (multi-tenant!)
   const allDealerships = await db
