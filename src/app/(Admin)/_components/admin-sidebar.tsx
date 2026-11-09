@@ -9,6 +9,7 @@ import {
   UsersIcon,
   SettingsIcon,
   ArrowLeftIcon,
+  LifeBuoyIcon,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -23,6 +24,11 @@ const menuItems = [
     label: "Marcas",
     href: "/admin/brands",
     icon: Building2Icon,
+  },
+  {
+    label: "Suporte",
+    href: "/admin/support",
+    icon: LifeBuoyIcon,
   },
   {
     label: "Usuários",

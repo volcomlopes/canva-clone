@@ -80,6 +80,49 @@ const app = new Hono()
       return c.json({ data });
     },
   )
+  .get(
+    "/by-brand/:brandId",
+  verifyAuth(),
+    zValidator("param", z.object({ brandId: z.string() })),
+    async (c) => {
+      const auth = c.get("authUser");
+      const { brandId } = c.req.valid("param");
+
+      if (!auth.token?.id) {
+        return c.json({ error: "Unauthorized" }, 401);
+      }
+
+      // So super_admin pode listar projetos de uma marca (suporte)
+      const [dbUser] = await db
+        .select({ role: users.role })
+        .from(users)
+        .where(eq(users.id, auth.token.id as string))
+        .limit(1);
+
+      if (dbUser?.role !== "super_admin") {
+        return c.json({ error: "Acesso negado" }, 403);
+      }
+
+      // Todos os projetos da marca + nome/email do autor (join com users)
+      const data = await db
+        .select({
+          id: projects.id,
+          name: projects.name,
+          thumbnailUrl: projects.thumbnailUrl,
+          isTemplate: projects.isTemplate,
+          templateVisibility: projects.templateVisibility,
+          updatedAt: projects.updatedAt,
+          authorName: users.name,
+          authorEmail: users.email,
+        })
+        .from(projects)
+        .leftJoin(users, eq(projects.userId, users.id))
+        .where(eq(projects.brandId, brandId))
+        .orderBy(desc(projects.updatedAt));
+
+      return c.json({ data });
+    },
+  )
   .delete(
     "/:id",
     verifyAuth(),
@@ -265,24 +308,30 @@ const app = new Hono()
       const isAdmin = dbUser?.role === "brand_admin" || dbUser?.role === "super_admin";
       const isOwner = target.userId === auth.token.id;
       const isSameBrand = target.brandId === resolveEffectiveBrandId(c, dbUser);
+      const isSuperAdmin = dbUser?.role === "super_admin";
 
-      // REGRAS DE PERMISSAO:
-      // 1. Template oficial: so admin da MESMA marca
-      // 2. Template pessoal: so o criador
-      // 3. Projeto normal: so o criador
-      if (target.isTemplate) {
-        if (target.templateVisibility === "official") {
-          if (!isAdmin || !isSameBrand) {
-            return c.json({ error: "Sem permissao" }, 403);
+      // SUPER_ADMIN OVERRIDE (suporte): super_admin edita qualquer projeto,
+      // de qualquer marca, pra corrigir. Nao muda a propriedade (userId).
+      // Pula as regras abaixo quando for super_admin.
+      if (!isSuperAdmin) {
+        // REGRAS DE PERMISSAO:
+        // 1. Template oficial: so admin da MESMA marca
+        // 2. Template pessoal: so o criador
+        // 3. Projeto normal: so o criador
+        if (target.isTemplate) {
+          if (target.templateVisibility === "official") {
+            if (!isAdmin || !isSameBrand) {
+              return c.json({ error: "Sem permissao" }, 403);
+            }
+          } else {
+            if (!isOwner) {
+              return c.json({ error: "Sem permissao" }, 403);
+            }
           }
         } else {
           if (!isOwner) {
             return c.json({ error: "Sem permissao" }, 403);
           }
-        }
-      } else {
-        if (!isOwner) {
-          return c.json({ error: "Sem permissao" }, 403);
         }
       }
 
@@ -340,7 +389,11 @@ const app = new Hono()
         !!target.brandId &&
         target.brandId === effectiveBrandId;
 
-      if (!isOwner && !isOfficialSameBrand) {
+      // SUPER_ADMIN OVERRIDE (suporte): super_admin abre qualquer projeto,
+      // de qualquer marca, pra dar suporte. Nao muda a propriedade (userId).
+      const isSuperAdmin = dbUser?.role === "super_admin";
+
+      if (!isOwner && !isOfficialSameBrand && !isSuperAdmin) {
         return c.json({ error: "Not found" }, 404);
       }
 

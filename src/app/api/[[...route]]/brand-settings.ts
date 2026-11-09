@@ -38,6 +38,7 @@ const app = new Hono().get("/", verifyAuth(), async (c) => {
 
   const [brand] = await db
     .select({
+      name: brands.name,
       showTemplateControls: brands.showTemplateControls,
     })
     .from(brands)
@@ -59,6 +60,8 @@ const app = new Hono().get("/", verifyAuth(), async (c) => {
       showTemplateControls: brand.showTemplateControls,
       userRole: effectiveUserRole,
       userId: dbUser.id,
+      brandName: brand.name,
+      isImpersonating,
     },
   });
 });

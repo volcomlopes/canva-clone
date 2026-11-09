@@ -6,6 +6,7 @@ import { Loader, TriangleAlert } from "lucide-react";
 import { useGetProject } from "@/features/projects/api/use-get-project";
 
 import { Editor } from "@/features/editor/components/editor";
+import { EditorImpersonationBanner } from "@/features/editor/components/editor-impersonation-banner";
 import { Button } from "@/components/ui/button";
 
 interface EditorProjectIdPageProps {
@@ -17,9 +18,9 @@ interface EditorProjectIdPageProps {
 const EditorProjectIdPage = ({
   params,
 }: EditorProjectIdPageProps) => {
-  const { 
-    data, 
-    isLoading, 
+  const {
+    data,
+    isLoading,
     isError
   } = useGetProject(params.projectId);
 
@@ -47,7 +48,14 @@ const EditorProjectIdPage = ({
     );
   }
 
-  return <Editor initialData={data} />
+  return (
+    <div className="h-full flex flex-col">
+      <EditorImpersonationBanner />
+      <div className="flex-1 min-h-0">
+        <Editor initialData={data} />
+      </div>
+    </div>
+  );
 };
- 
+
 export default EditorProjectIdPage;
