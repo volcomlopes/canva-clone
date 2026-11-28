@@ -26,6 +26,7 @@ import { useSaveAsTemplate } from "@/features/projects/api/use-save-as-template"
 import { useGetProject } from "@/features/projects/api/use-get-project";
 import { useGetBrandSettings } from "@/features/brand-settings/api/use-get-brand-settings";
 import { useGetTemplateCategories } from "@/features/template-categories/api/use-get-template-categories";
+import { useTrackActivity } from "@/features/activity-log/api/use-track-activity";
 
 import { cn } from "@/lib/utils";
 import { Hint } from "@/components/hint";
@@ -71,6 +72,18 @@ export const Navbar = ({
   activeTool,
   onChangeActiveTool,
 }: NavbarProps) => {
+  const { mutate: trackActivity } = useTrackActivity();
+
+  // Roda o export e SO DEPOIS de concluir registra o download (sem bloquear)
+  const handleExport = async (
+    format: "png" | "jpg" | "svg" | "pdf-screen" | "pdf-print",
+    run: () => void | Promise<void>,
+  ) => {
+    if (!editor) return;
+    await run();
+    trackActivity({ action: "art.downloaded", projectId: id, format });
+  };
+
   const [modalOpen, setModalOpen] = useState(false);
   const [modalView, setModalView] = useState("choice" as ModalView);
   const [templateName, setTemplateName] = useState("");
@@ -544,7 +557,7 @@ export const Navbar = ({
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   className="flex items-center gap-x-2"
-                  onClick={() => editor?.savePng()}
+                  onClick={() => handleExport("png", () => editor?.savePng())}
                 >
                   <CiFileOn className="size-8" />
                   <div>
@@ -556,7 +569,7 @@ export const Navbar = ({
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   className="flex items-center gap-x-2"
-                  onClick={() => editor?.saveJpg()}
+                  onClick={() => handleExport("jpg", () => editor?.saveJpg())}
                 >
                   <CiFileOn className="size-8" />
                   <div>
@@ -568,7 +581,7 @@ export const Navbar = ({
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   className="flex items-center gap-x-2"
-                  onClick={() => editor?.saveSvg()}
+                  onClick={() => handleExport("svg", () => editor?.saveSvg())}
                 >
                   <CiFileOn className="size-8" />
                   <div>
@@ -580,7 +593,7 @@ export const Navbar = ({
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   className="flex items-center gap-x-2"
-                  onClick={() => editor?.savePdf("screen")}
+                  onClick={() => handleExport("pdf-screen", () => editor?.savePdf("screen"))}
                 >
                   <CiFileOn className="size-8" />
                   <div>
@@ -592,7 +605,7 @@ export const Navbar = ({
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   className="flex items-center gap-x-2"
-                  onClick={() => editor?.savePdf("print")}
+                  onClick={() => handleExport("pdf-print", () => editor?.savePdf("print"))}
                 >
                   <CiFileOn className="size-8" />
                   <div>

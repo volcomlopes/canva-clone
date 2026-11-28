@@ -37,6 +37,7 @@ const ENTITY_LABELS: Record<string, string> = {
   template: "Template",
   project: "Projeto",
   asset: "Asset",
+  user: "Usuário",
 };
 
 const ACTION_COLORS: Record<string, string> = {

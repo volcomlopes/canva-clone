@@ -6,9 +6,15 @@ import { verifyAuth } from "@hono/auth-js";
 import { zValidator } from "@hono/zod-validator";
 
 import { db } from "@/db/drizzle";
-import { users, activityLog } from "@/db/schema";
+import { users, activityLog, projects } from "@/db/schema";
+import { logActivity } from "@/lib/activity-log";
 
 const LIMIT = 100;
+
+// Acoes que o CLIENTE pode registrar. Qualquer outra e recusada
+// (o navegador nunca pode forjar eventos de servidor, ex: template.created).
+const CLIENT_ACTIONS = ["art.downloaded"] as const;
+const DOWNLOAD_FORMATS = ["png", "jpg", "svg", "pdf-screen", "pdf-print"] as const;
 
 const app = new Hono().get(
   "/",
@@ -63,6 +69,80 @@ const app = new Hono().get(
       .limit(LIMIT);
 
     return c.json({ data });
+  },
+)
+.post(
+  "/track",
+  verifyAuth(),
+  zValidator(
+    "json",
+    z.object({
+      action: z.enum(CLIENT_ACTIONS),
+      projectId: z.string(),
+      format: z.enum(DOWNLOAD_FORMATS),
+    }),
+  ),
+  async (c) => {
+    const auth = c.get("authUser");
+    const { action, projectId, format } = c.req.valid("json");
+
+    if (!auth.token?.id) {
+      return c.json({ error: "Unauthorized" }, 401);
+    }
+
+    const userId = auth.token.id as string;
+
+    const [dbUser] = await db
+      .select({ brandId: users.brandId, role: users.role })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
+    if (!dbUser) {
+      return c.json({ error: "Unauthorized" }, 401);
+    }
+
+    // Marca sempre resolvida no servidor (nunca vem do cliente)
+    let effectiveBrandId = dbUser.brandId;
+    if (dbUser.role === "super_admin") {
+      effectiveBrandId = getCookie(c, "acting_brand_id") || null;
+    }
+
+    const [target] = await db
+      .select({
+        id: projects.id,
+        name: projects.name,
+        userId: projects.userId,
+        brandId: projects.brandId,
+      })
+      .from(projects)
+      .where(eq(projects.id, projectId))
+      .limit(1);
+
+    if (!target) {
+      return c.json({ error: "Not found" }, 404);
+    }
+
+    // Acesso: dono do projeto, super_admin, ou projeto da mesma marca
+    const hasAccess =
+      target.userId === userId ||
+      dbUser.role === "super_admin" ||
+      (!!target.brandId && target.brandId === effectiveBrandId);
+
+    if (!hasAccess) {
+      return c.json({ error: "Not found" }, 404);
+    }
+
+    await logActivity({
+      action,
+      entityType: "project",
+      entityId: target.id,
+      metadata: { format, name: target.name },
+      brandId: effectiveBrandId,
+      userId,
+    });
+
+    return c.json({ data: { ok: true } });
   },
 );
 
