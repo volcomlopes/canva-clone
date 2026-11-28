@@ -11,6 +11,7 @@ import brandAssets from "./brand-assets";
 import brandSvgs from "./brand-svgs";
 import brandKit from "./brand-kit";
 import brandSettings from "./brand-settings";
+import activityLog from "./activity-log";
 
 import authConfig from "@/auth.config";
 
@@ -36,7 +37,8 @@ const routes = app
   .route("/brand-assets", brandAssets)
   .route("/brand-svgs", brandSvgs)
   .route("/brand-kit", brandKit)
-  .route("/brand-settings", brandSettings);
+  .route("/brand-settings", brandSettings)
+  .route("/activity-log", activityLog);
 
 export const GET = handle(app);
 export const POST = handle(app);

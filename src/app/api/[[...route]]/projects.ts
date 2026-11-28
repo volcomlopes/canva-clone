@@ -8,6 +8,7 @@ import type { Context } from "hono";
 
 import { db } from "@/db/drizzle";
 import { projects, projectsInsertSchema, users } from "@/db/schema";
+import { logActivity } from "@/lib/activity-log";
 
 // Marca efetiva no contexto Hono:
 // super_admin usa a marca do cookie (atuando); os demais, a propria.
@@ -438,6 +439,22 @@ const app = new Hono()
         return c.json({ error: "Something went wrong" }, 400);
       }
 
+      // Log de atividade (marca efetiva do usuario; nao altera a criacao)
+      const [logUser] = await db
+        .select({ brandId: users.brandId, role: users.role })
+        .from(users)
+        .where(eq(users.id, auth.token.id as string))
+        .limit(1);
+
+      await logActivity({
+        action: "project.created",
+        entityType: "project",
+        entityId: data[0].id,
+        metadata: { name: data[0].name },
+        brandId: resolveEffectiveBrandId(c, logUser),
+        userId: auth.token.id as string,
+      });
+
       return c.json({ data: data[0] });
     },
   )
@@ -578,6 +595,17 @@ const app = new Hono()
           .where(eq(projects.id, targetId))
           .returning();
 
+        if (updated) {
+          await logActivity({
+            action: "template.updated",
+            entityType: "template",
+            entityId: updated.id,
+            metadata: { name: updated.name, mode: "update" },
+            brandId: effectiveBrandId,
+            userId: auth.token.id as string,
+          });
+        }
+
         return c.json({ data: updated, mode: "update" });
       }
 
@@ -621,6 +649,15 @@ const app = new Hono()
           updatedAt: new Date(),
         })
         .where(eq(projects.id, id));
+
+      await logActivity({
+        action: "template.created",
+        entityType: "template",
+        entityId: template.id,
+        metadata: { name: template.name, mode: "create" },
+        brandId: effectiveBrandId,
+        userId: auth.token.id as string,
+      });
 
       return c.json({ data: template, mode: "create" });
     },

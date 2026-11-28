@@ -171,6 +171,36 @@ export const templateCategoriesRelations = relations(
 );
 
 // ============================================
+// ACTIVITY LOG - Registro de atividades (auditoria/engajamento)
+// ============================================
+export const activityLog = pgTable("activityLog", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  brandId: text("brandId")
+    .notNull()
+    .references(() => brands.id, { onDelete: "cascade" }),
+  userId: text("userId")
+    .references(() => users.id, { onDelete: "set null" }),
+  action: text("action").notNull(),          // ex: "template.created", "art.downloaded", "user.login"
+  entityType: text("entityType"),            // ex: "template", "project", "asset"
+  entityId: text("entityId"),                // id da entidade afetada
+  metadata: text("metadata"),                // JSON string com detalhes livres
+  createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+});
+
+export const activityLogRelations = relations(activityLog, ({ one }) => ({
+  brand: one(brands, {
+    fields: [activityLog.brandId],
+    references: [brands.id],
+  }),
+  user: one(users, {
+    fields: [activityLog.userId],
+    references: [users.id],
+  }),
+}));
+
+// ============================================
 // RELACIONAMENTOS
 // ============================================
 export const usersRelations = relations(users, ({ many, one }) => ({
