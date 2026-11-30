@@ -9,6 +9,7 @@ import type { Context } from "hono";
 import { db } from "@/db/drizzle";
 import { projects, projectsInsertSchema, users } from "@/db/schema";
 import { logActivity } from "@/lib/activity-log";
+import { getSellerAudienceFilter } from "@/lib/template-audience-filter";
 
 // Marca efetiva no contexto Hono:
 // super_admin usa a marca do cookie (atuando); os demais, a propria.
@@ -43,7 +44,11 @@ const app = new Hono()
       }
 
       const [dbUser] = await db
-        .select({ brandId: users.brandId, role: users.role })
+        .select({
+          brandId: users.brandId,
+          role: users.role,
+          dealershipId: users.dealershipId,
+        })
         .from(users)
         .where(eq(users.id, auth.token.id as string))
         .limit(1);
@@ -54,7 +59,11 @@ const app = new Hono()
         return c.json({ data: [] });
       }
 
-      // Lista templates: oficiais da marca + pessoais do proprio usuario
+      // Publico (segmentacao): so restringe a visao do VENDEDOR.
+      // Admin recebe undefined = sem filtro (and() ignora undefined).
+      const audienceFilter = await getSellerAudienceFilter(dbUser);
+
+      // Lista templates: oficiais da marca (respeitando o publico) + pessoais do proprio usuario
       const data = await db
         .select()
         .from(projects)
@@ -63,7 +72,7 @@ const app = new Hono()
             eq(projects.isTemplate, true),
             eq(projects.brandId, effectiveBrandId),
             or(
-              eq(projects.templateVisibility, "official"),
+              and(eq(projects.templateVisibility, "official"), audienceFilter),
               and(
                 eq(projects.templateVisibility, "personal"),
                 eq(projects.userId, auth.token.id as string),
@@ -675,7 +684,11 @@ const app = new Hono()
       }
 
       const [dbUser] = await db
-        .select({ brandId: users.brandId, role: users.role })
+        .select({
+          brandId: users.brandId,
+          role: users.role,
+          dealershipId: users.dealershipId,
+        })
         .from(users)
         .where(eq(users.id, auth.token.id as string))
         .limit(1);
@@ -686,7 +699,11 @@ const app = new Hono()
         return c.json({ error: "Marca nao identificada" }, 400);
       }
 
-      // Busca template (oficial OU pessoal do usuario)
+      // Mesma regra de publico da listagem: vendedor fora do publico
+      // nao usa o template nem pelo id direto.
+      const audienceFilter = await getSellerAudienceFilter(dbUser);
+
+      // Busca template (oficial respeitando o publico OU pessoal do usuario)
       const [template] = await db
         .select()
         .from(projects)
@@ -696,7 +713,7 @@ const app = new Hono()
             eq(projects.isTemplate, true),
             eq(projects.brandId, effectiveBrandId),
             or(
-              eq(projects.templateVisibility, "official"),
+              and(eq(projects.templateVisibility, "official"), audienceFilter),
               and(
                 eq(projects.templateVisibility, "personal"),
                 eq(projects.userId, auth.token.id as string),

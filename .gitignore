@@ -38,3 +38,10 @@ next-env.d.ts
 # scripts avulsos de banco (locais, nao versionar)
 create-activity-log-table.mjs
 check-activity-log.mjs
+create-template-audience-table.mjs
+prepare-audience-test.mjs
+revert-audience-test.mjs
+audience-test-backup.json
+audience-rule.mjs
+set-my-user.mjs
+my-user-backup.json

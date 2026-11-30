@@ -17,6 +17,7 @@ import { useCreateTemplateCategory } from "@/features/template-categories/api/us
 import { useMoveTemplate } from "@/features/template-categories/api/use-move-template";
 import { useRenameTemplateCategory } from "@/features/template-categories/api/use-rename-template-category";
 import { useDeleteTemplateCategory } from "@/features/template-categories/api/use-delete-template-category";
+import { TemplateAudienceModal } from "@/features/template-audience/components/template-audience-modal";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -63,6 +64,7 @@ export const TemplatesSection = () => {
 
   const [limit, setLimit] = useState(INITIAL_LIMIT);
   const [selectedFolder, setSelectedFolder] = useState<string>(ALL);
+  const [audienceTemplate, setAudienceTemplate] = useState<{ id: string; name: string } | null>(null);
 
   const {
     data,
@@ -230,6 +232,10 @@ export const TemplatesSection = () => {
     <div>
       <ConfirmDialog />
       <ConfirmDeleteFolder />
+      <TemplateAudienceModal
+        template={audienceTemplate}
+        onClose={() => setAudienceTemplate(null)}
+      />
       <h3 className="font-semibold text-lg mb-4">
         Comece com um template
       </h3>
@@ -361,6 +367,11 @@ export const TemplatesSection = () => {
                   onMove={
                     isAdmin
                       ? (categoryId) => onMove(template.id, categoryId)
+                      : undefined
+                  }
+                  onAudience={
+                    isAdmin && template.templateVisibility === "official"
+                      ? () => setAudienceTemplate({ id: template.id, name: template.name })
                       : undefined
                   }
                 />

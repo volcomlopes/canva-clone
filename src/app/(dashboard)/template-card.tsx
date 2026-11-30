@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { Crown, MoreHorizontal, Trash, Pencil, FolderInput, Check } from "lucide-react";
+import { Crown, MoreHorizontal, Trash, Pencil, FolderInput, Check, Users } from "lucide-react";
 
 import {
   DropdownMenuContent,
@@ -38,6 +38,7 @@ interface TemplateCardProps {
   folders?: TemplateFolder[];
   currentCategoryId?: string | null;
   onMove?: (categoryId: string | null) => void;
+  onAudience?: () => void;
 };
 
 export const TemplateCard = ({
@@ -55,6 +56,7 @@ export const TemplateCard = ({
   folders,
   currentCategoryId,
   onMove,
+  onAudience,
 }: TemplateCardProps) => {
   const handleDeleteClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -73,6 +75,11 @@ export const TemplateCard = ({
   const handleMoveClick = (e: React.MouseEvent, categoryId: string | null) => {
     e.stopPropagation();
     onMove?.(categoryId);
+  };
+
+  const handleAudienceClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    onAudience?.();
   };
 
   const showMove = !!onMove;
@@ -182,6 +189,16 @@ export const TemplateCard = ({
                       </DropdownMenuSubContent>
                     </DropdownMenuPortal>
                   </DropdownMenuSub>
+                )}
+
+                {onAudience && (
+                  <DropdownMenuItem
+                    className="cursor-pointer"
+                    onClick={handleAudienceClick}
+                  >
+                    <Users className="size-4 mr-2" />
+                    Quem vê
+                  </DropdownMenuItem>
                 )}
 
                 <DropdownMenuItem

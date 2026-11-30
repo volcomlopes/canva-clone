@@ -201,6 +201,36 @@ export const activityLogRelations = relations(activityLog, ({ one }) => ({
 }));
 
 // ============================================
+// TEMPLATE AUDIENCE - Regras de quem ve cada template (distribuicao seletiva)
+// Sem linhas = todos da marca veem. Com linhas = so quem se encaixa.
+// ============================================
+export const templateAudience = pgTable("templateAudience", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  templateId: text("templateId")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  brandId: text("brandId")
+    .notNull()
+    .references(() => brands.id, { onDelete: "cascade" }),
+  targetType: text("targetType").notNull(),   // "unit" | "region" | "group"
+  targetValue: text("targetValue").notNull(), // id da unidade, sigla do estado, ou id do grupo
+  createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+});
+
+export const templateAudienceRelations = relations(templateAudience, ({ one }) => ({
+  template: one(projects, {
+    fields: [templateAudience.templateId],
+    references: [projects.id],
+  }),
+  brand: one(brands, {
+    fields: [templateAudience.brandId],
+    references: [brands.id],
+  }),
+}));
+
+// ============================================
 // RELACIONAMENTOS
 // ============================================
 export const usersRelations = relations(users, ({ many, one }) => ({
