@@ -357,6 +357,9 @@ export const projects = pgTable("project", {
   templateChildId: text("templateChildId"),
   templateCategoryId: text("templateCategoryId"),
   pagesLocked: boolean("pagesLocked").default(false),
+  // Validade do template (texto "YYYY-MM-DD", sem hora; fuso aplicado na comparacao)
+  availableFrom: text("availableFrom"),   // null = sempre valeu
+  availableUntil: text("availableUntil"), // null = nunca expira
   createdAt: timestamp("createdAt", { mode: "date" }).notNull(),
   updatedAt: timestamp("updatedAt", { mode: "date" }).notNull(),
 });

@@ -10,6 +10,7 @@ import { db } from "@/db/drizzle";
 import { projects, projectsInsertSchema, users } from "@/db/schema";
 import { logActivity } from "@/lib/activity-log";
 import { getSellerAudienceFilter } from "@/lib/template-audience-filter";
+import { getSellerValidityFilter } from "@/lib/template-validity-filter";
 
 // Marca efetiva no contexto Hono:
 // super_admin usa a marca do cookie (atuando); os demais, a propria.
@@ -59,9 +60,10 @@ const app = new Hono()
         return c.json({ data: [] });
       }
 
-      // Publico (segmentacao): so restringe a visao do VENDEDOR.
-      // Admin recebe undefined = sem filtro (and() ignora undefined).
+      // Publico (segmentacao) e validade (datas): so restringem a visao do
+      // VENDEDOR. Admin recebe undefined = sem filtro (and() ignora undefined).
       const audienceFilter = await getSellerAudienceFilter(dbUser);
+      const validityFilter = getSellerValidityFilter(dbUser);
 
       // Lista templates: oficiais da marca (respeitando o publico) + pessoais do proprio usuario
       const data = await db
@@ -72,7 +74,7 @@ const app = new Hono()
             eq(projects.isTemplate, true),
             eq(projects.brandId, effectiveBrandId),
             or(
-              and(eq(projects.templateVisibility, "official"), audienceFilter),
+              and(eq(projects.templateVisibility, "official"), audienceFilter, validityFilter),
               and(
                 eq(projects.templateVisibility, "personal"),
                 eq(projects.userId, auth.token.id as string),
@@ -705,9 +707,10 @@ const app = new Hono()
         return c.json({ error: "Marca nao identificada" }, 400);
       }
 
-      // Mesma regra de publico da listagem: vendedor fora do publico
-      // nao usa o template nem pelo id direto.
+      // Mesmas regras de publico e validade da listagem: vendedor fora do
+      // publico ou do periodo nao usa o template nem pelo id direto.
       const audienceFilter = await getSellerAudienceFilter(dbUser);
+      const validityFilter = getSellerValidityFilter(dbUser);
 
       // Busca template (oficial respeitando o publico OU pessoal do usuario)
       const [template] = await db
@@ -719,7 +722,7 @@ const app = new Hono()
             eq(projects.isTemplate, true),
             eq(projects.brandId, effectiveBrandId),
             or(
-              and(eq(projects.templateVisibility, "official"), audienceFilter),
+              and(eq(projects.templateVisibility, "official"), audienceFilter, validityFilter),
               and(
                 eq(projects.templateVisibility, "personal"),
                 eq(projects.userId, auth.token.id as string),

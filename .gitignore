@@ -45,3 +45,5 @@ audience-test-backup.json
 audience-rule.mjs
 set-my-user.mjs
 my-user-backup.json
+add-template-validity-columns.mjs
+template-validity.mjs

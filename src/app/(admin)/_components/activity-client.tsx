@@ -32,6 +32,7 @@ const ACTION_LABELS: Record<string, string> = {
   "art.downloaded": "Baixou uma arte",
   "user.login": "Fez login",
   "template.audience_changed": "Alterou o público de um template",
+  "template.validity_changed": "Alterou a validade de um template",
 };
 
 const ENTITY_LABELS: Record<string, string> = {

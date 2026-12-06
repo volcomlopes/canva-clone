@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader, TriangleAlert, ChevronDown, Plus, Folder, FolderMinus, Layers, MoreVertical, Pencil, Trash } from "lucide-react";
+import { Loader, TriangleAlert, ChevronDown, Plus, Folder, FolderMinus, Layers, MoreVertical, Pencil, Trash, CalendarClock } from "lucide-react";
 
 import { usePaywall } from "@/features/subscriptions/hooks/use-paywall";
 
@@ -18,6 +18,9 @@ import { useMoveTemplate } from "@/features/template-categories/api/use-move-tem
 import { useRenameTemplateCategory } from "@/features/template-categories/api/use-rename-template-category";
 import { useDeleteTemplateCategory } from "@/features/template-categories/api/use-delete-template-category";
 import { TemplateAudienceModal } from "@/features/template-audience/components/template-audience-modal";
+import { TemplateValidityModal, type ValidityTemplate } from "@/features/template-validity/components/template-validity-modal";
+import { useGetExpiringCount } from "@/features/template-validity/api/use-get-expiring-count";
+import { EXPIRING_SOON_DAYS } from "@/lib/date-br";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -65,6 +68,7 @@ export const TemplatesSection = () => {
   const [limit, setLimit] = useState(INITIAL_LIMIT);
   const [selectedFolder, setSelectedFolder] = useState<string>(ALL);
   const [audienceTemplate, setAudienceTemplate] = useState<{ id: string; name: string } | null>(null);
+  const [validityTemplate, setValidityTemplate] = useState<ValidityTemplate | null>(null);
 
   const {
     data,
@@ -74,6 +78,9 @@ export const TemplatesSection = () => {
 
   const role = brandSettings?.userRole;
   const isAdmin = role === "brand_admin" || role === "super_admin";
+
+  // Contador "X vencem nos proximos 7 dias" (so admin; vendedor nem faz a chamada)
+  const { data: expiringCount } = useGetExpiringCount(isAdmin);
 
   const onClick = (template: ResponseType["data"][0]) => {
     if (template.isPro && shouldBlock) {
@@ -236,9 +243,23 @@ export const TemplatesSection = () => {
         template={audienceTemplate}
         onClose={() => setAudienceTemplate(null)}
       />
-      <h3 className="font-semibold text-lg mb-4">
-        Comece com um template
-      </h3>
+      <TemplateValidityModal
+        template={validityTemplate}
+        onClose={() => setValidityTemplate(null)}
+      />
+      <div className="flex flex-wrap items-center gap-3 mb-4">
+        <h3 className="font-semibold text-lg">
+          Comece com um template
+        </h3>
+        {isAdmin && !!expiringCount && expiringCount > 0 && (
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2 py-1 rounded-md bg-amber-100 text-amber-800">
+            <CalendarClock className="size-3.5" />
+            {expiringCount === 1
+              ? `1 vence nos próximos ${EXPIRING_SOON_DAYS} dias`
+              : `${expiringCount} vencem nos próximos ${EXPIRING_SOON_DAYS} dias`}
+          </span>
+        )}
+      </div>
 
       <div className="flex gap-6">
         <aside className="w-48 shrink-0">
@@ -372,6 +393,25 @@ export const TemplatesSection = () => {
                   onAudience={
                     isAdmin && template.templateVisibility === "official"
                       ? () => setAudienceTemplate({ id: template.id, name: template.name })
+                      : undefined
+                  }
+                  onValidity={
+                    isAdmin && template.templateVisibility === "official"
+                      ? () =>
+                          setValidityTemplate({
+                            id: template.id,
+                            name: template.name,
+                            availableFrom: template.availableFrom ?? null,
+                            availableUntil: template.availableUntil ?? null,
+                          })
+                      : undefined
+                  }
+                  validity={
+                    isAdmin && template.templateVisibility === "official"
+                      ? {
+                          availableFrom: template.availableFrom ?? null,
+                          availableUntil: template.availableUntil ?? null,
+                        }
                       : undefined
                   }
                 />

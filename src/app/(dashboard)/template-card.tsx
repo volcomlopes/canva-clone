@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { Crown, MoreHorizontal, Trash, Pencil, FolderInput, Check, Users } from "lucide-react";
+import { Crown, MoreHorizontal, Trash, Pencil, FolderInput, Check, Users, CalendarClock } from "lucide-react";
 
 import {
   DropdownMenuContent,
@@ -17,6 +17,8 @@ import {
 import { Button } from "@/components/ui/button";
 
 import { cn } from "@/lib/utils";
+import { getValidityStatus } from "@/lib/date-br";
+import { describeValidityStatus } from "@/features/template-validity/lib/validity-display";
 
 interface TemplateFolder {
   id: string;
@@ -39,6 +41,9 @@ interface TemplateCardProps {
   currentCategoryId?: string | null;
   onMove?: (categoryId: string | null) => void;
   onAudience?: () => void;
+  onValidity?: () => void;
+  // So passado para admin: vendedor nunca ve o selo de validade
+  validity?: { availableFrom: string | null; availableUntil: string | null };
 };
 
 export const TemplateCard = ({
@@ -57,7 +62,15 @@ export const TemplateCard = ({
   currentCategoryId,
   onMove,
   onAudience,
+  onValidity,
+  validity,
 }: TemplateCardProps) => {
+  const validityBadge = validity
+    ? describeValidityStatus(
+        getValidityStatus(validity.availableFrom, validity.availableUntil)
+      )
+    : null;
+
   const handleDeleteClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     onDelete?.();
@@ -80,6 +93,11 @@ export const TemplateCard = ({
   const handleAudienceClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     onAudience?.();
+  };
+
+  const handleValidityClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    onValidity?.();
   };
 
   const showMove = !!onMove;
@@ -123,6 +141,17 @@ export const TemplateCard = ({
         {isPro && (
           <div className="absolute top-2 right-2 h-10 w-10 flex items-center justify-center bg-black/50 rounded-full pointer-events-none">
             <Crown className="size-5 fill-yellow-500 text-yellow-500" />
+          </div>
+        )}
+
+        {validityBadge?.shortLabel && (
+          <div
+            className={cn(
+              "absolute bottom-2 left-2 z-10 px-2 py-0.5 rounded text-[11px] font-medium pointer-events-none shadow-sm",
+              validityBadge.className
+            )}
+          >
+            {validityBadge.shortLabel}
           </div>
         )}
 
@@ -198,6 +227,16 @@ export const TemplateCard = ({
                   >
                     <Users className="size-4 mr-2" />
                     Quem vê
+                  </DropdownMenuItem>
+                )}
+
+                {onValidity && (
+                  <DropdownMenuItem
+                    className="cursor-pointer"
+                    onClick={handleValidityClick}
+                  >
+                    <CalendarClock className="size-4 mr-2" />
+                    Validade
                   </DropdownMenuItem>
                 )}
 
