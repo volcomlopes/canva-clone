@@ -279,12 +279,18 @@ const app = new Hono()
     ),
     zValidator(
       "json",
+      // ALLOWLIST: so campos de conteudo editaveis pelo editor/renomear.
+      // Campos de controle (isTemplate, templateVisibility, brandId, isPro,
+      // vinculos de template, pagesLocked, categoria, validade...) NUNCA
+      // passam por aqui; tem rotas/actions proprias com permissao.
+      // Chaves fora da lista sao descartadas pelo zod (strip).
       projectsInsertSchema
-        .omit({
-          id: true,
-          userId: true,
-          createdAt: true,
-          updatedAt: true,
+        .pick({
+          name: true,
+          json: true,
+          width: true,
+          height: true,
+          thumbnailUrl: true,
         })
         .partial()
     ),
