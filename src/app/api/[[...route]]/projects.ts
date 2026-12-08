@@ -7,7 +7,7 @@ import { zValidator } from "@hono/zod-validator";
 import type { Context } from "hono";
 
 import { db } from "@/db/drizzle";
-import { projects, projectsInsertSchema, users } from "@/db/schema";
+import { projects, projectsInsertSchema, users, templateCategories } from "@/db/schema";
 import { logActivity } from "@/lib/activity-log";
 import { getSellerAudienceFilter } from "@/lib/template-audience-filter";
 import { getSellerValidityFilter } from "@/lib/template-validity-filter";
@@ -637,6 +637,23 @@ const app = new Hono()
         return c.json({ error: "Nome muito longo (max 100)" }, 400);
       }
 
+      // A pasta precisa ser da MESMA marca; id de pasta de outra marca
+      // (ou inexistente) vira "Sem categoria"
+      let categoryId: string | null = null;
+      if (body.categoryId) {
+        const [category] = await db
+          .select({ id: templateCategories.id })
+          .from(templateCategories)
+          .where(
+            and(
+              eq(templateCategories.id, body.categoryId),
+              eq(templateCategories.brandId, effectiveBrandId),
+            ),
+          )
+          .limit(1);
+        categoryId = category?.id ?? null;
+      }
+
       // Cria template com visibility correta
       const [template] = await db
         .insert(projects)
@@ -651,7 +668,7 @@ const app = new Hono()
           isTemplate: true,
           isPro: false,
           templateVisibility: visibility,
-          templateCategoryId: body.categoryId ?? null,
+          templateCategoryId: categoryId,
           pagesLocked: body.pagesLocked ?? false,
           createdAt: new Date(),
           updatedAt: new Date(),
