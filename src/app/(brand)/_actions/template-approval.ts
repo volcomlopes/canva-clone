@@ -13,6 +13,7 @@ import {
   approvalExpiresAt,
   approvalPath,
 } from "@/lib/template-approval";
+import { applyDirectApproval } from "@/lib/template-approval-direct";
 
 // Contexto pra GERENCIAR: exige poder de acao (brand_admin ou super_admin atuando).
 async function getBrandContext() {
@@ -166,6 +167,7 @@ export async function getTemplateApprovalInfo(templateId: string) {
       approverName: templateApprovals.approverName,
       comment: templateApprovals.comment,
       decidedAt: templateApprovals.decidedAt,
+      method: templateApprovals.method,
     })
     .from(templateApprovals)
     .where(
@@ -197,7 +199,76 @@ export async function getTemplateApprovalInfo(templateId: string) {
           approverName: lastDecision.approverName,
           comment: lastDecision.comment,
           decidedAt: lastDecision.decidedAt?.toISOString() ?? null,
+          // "direct" = admin aprovou sem link externo; senao, via link
+          method: (lastDecision.method === "direct" ? "direct" : "link") as "direct" | "link",
         }
       : null,
   };
+}
+
+// ============================================
+// APROVAR DIRETAMENTE (admin, sem aprovacao de terceiros)
+// Para template "pending" (desistiu de esperar o aprovador) ou "rejected".
+// NAO usa o caminho do token (decideApprovalByToken fica intocado).
+// Atomico e a prova de corrida: ver applyDirectApproval.
+// ============================================
+// expected = status que o admin estava VENDO (pending/rejected). Se mudou
+// nesse meio tempo (ex: aprovador externo decidiu), nao aplica.
+export async function approveTemplateDirectly(
+  templateId: string,
+  expected: "pending" | "rejected"
+) {
+  const ctx = await getBrandContext();
+  if ("error" in ctx) return ctx;
+
+  if (expected !== "pending" && expected !== "rejected") {
+    return { error: "Status invalido" };
+  }
+
+  const template = await getOfficialTemplate(templateId, ctx.brandId);
+  if (!template) {
+    return { error: "Template nao encontrado" };
+  }
+
+  if (template.approvalStatus !== expected) {
+    return { error: "O status deste template mudou. Recarregue e confira antes de aprovar." };
+  }
+
+  const session = await auth();
+  const adminId = session?.user?.id ?? null;
+  const adminName = session?.user?.name || session?.user?.email || "Admin";
+
+  let applied = false;
+  try {
+    applied = await applyDirectApproval({
+      templateId,
+      brandId: ctx.brandId,
+      expected,
+      adminId,
+      adminName,
+    });
+  } catch {
+    return { error: "Erro ao aprovar. Tente novamente." };
+  }
+
+  if (!applied) {
+    return { error: "O status deste template mudou. Recarregue e confira antes de aprovar." };
+  }
+
+  await logActivity({
+    action: "template.approved_directly",
+    entityType: "template",
+    entityId: templateId,
+    metadata: {
+      name: template.name,
+      approverName: adminName,
+      previousStatus: template.approvalStatus,
+    },
+    brandId: ctx.brandId,
+    userId: adminId,
+  });
+
+  revalidatePath("/");
+
+  return { success: true as const };
 }

@@ -6,6 +6,7 @@ import { CheckIcon, CopyIcon, Loader2Icon, LinkIcon, XCircleIcon, CheckCircle2Ic
 
 import { useGetApprovalInfo } from "@/features/template-approval/api/use-get-approval-info";
 import { useRequestApproval } from "@/features/template-approval/api/use-request-approval";
+import { formatDateTimeBr } from "@/features/template-approval/lib/approval-display";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -25,18 +26,6 @@ export interface ApprovalTemplate {
 interface ApprovalLinkModalProps {
   template: ApprovalTemplate | null;
   onClose: () => void;
-}
-
-// ISO -> "DD/MM/AAAA as HH:mm" no horario de Brasilia
-function formatDateTimeBr(iso: string) {
-  const d = new Date(iso);
-  const date = d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
-  const time = d.toLocaleTimeString("pt-BR", {
-    timeZone: "America/Sao_Paulo",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  return `${date} às ${time}`;
 }
 
 export const ApprovalLinkModal = ({ template, onClose }: ApprovalLinkModalProps) => {
@@ -83,7 +72,7 @@ export const ApprovalLinkModal = ({ template, onClose }: ApprovalLinkModalProps)
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Link de aprovação</DialogTitle>
+          <DialogTitle>{canGenerate || !info ? "Link de aprovação" : "Aprovação"}</DialogTitle>
           <DialogDescription className="truncate">{template?.name}</DialogDescription>
         </DialogHeader>
 
@@ -124,7 +113,11 @@ export const ApprovalLinkModal = ({ template, onClose }: ApprovalLinkModalProps)
                 <CheckCircle2Icon className="size-4 shrink-0 mt-0.5" />
                 <p>
                   {status === "approved" && last?.status === "approved"
-                    ? `Aprovado por ${last.approverName}${last.decidedAt ? ` em ${formatDateTimeBr(last.decidedAt)}` : ""}. O template já está publicado.`
+                    ? `${
+                        last.method === "direct"
+                          ? `Aprovado diretamente por ${last.approverName} (sem aprovação de terceiros)`
+                          : `Aprovado por ${last.approverName} via link`
+                      }${last.decidedAt ? ` em ${formatDateTimeBr(last.decidedAt)}` : ""}. O template já está publicado.`
                     : "Este template já está publicado."}
                 </p>
               </div>

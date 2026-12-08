@@ -30,6 +30,9 @@ import { useGetTemplateCategories } from "@/features/template-categories/api/use
 import { useTrackActivity } from "@/features/activity-log/api/use-track-activity";
 import { useRequestApproval } from "@/features/template-approval/api/use-request-approval";
 import { ApprovalLinkModal, type ApprovalTemplate } from "@/features/template-approval/components/approval-link-modal";
+import { EditorApprovalBadge } from "@/features/template-approval/components/editor-approval-badge";
+import { useApproveDirectly } from "@/features/template-approval/api/use-approve-directly";
+import { useEditorApproval } from "@/features/template-approval/hooks/use-editor-approval";
 
 import { cn } from "@/lib/utils";
 import { Hint } from "@/components/hint";
@@ -69,6 +72,9 @@ interface NavbarProps {
 
 type ModalView = "choice" | "name";
 
+// O que fazer com a APROVACAO do template vinculado ao atualizar
+type ApprovalAction = "keep" | "resubmit" | "direct";
+
 export const Navbar = ({
   id,
   editor,
@@ -95,6 +101,9 @@ export const Navbar = ({
   const [requiresApproval, setRequiresApproval] = useState(false);
   const [approvalTemplate, setApprovalTemplate] = useState<ApprovalTemplate | null>(null);
   const requestApproval = useRequestApproval();
+  const approveDirectly = useApproveDirectly();
+  const [approvalAction, setApprovalAction] = useState("keep" as ApprovalAction);
+  const [directConfirmed, setDirectConfirmed] = useState(false);
 
   const { data: project } = useGetProject(id);
   const { data: brandSettings } = useGetBrandSettings();
@@ -131,6 +140,19 @@ export const Navbar = ({
 
   const linkedTemplateId = childTemplateId || sourceTemplateId;
   const hasLinkedTemplate = !!linkedTemplateId;
+
+  // Status de aprovacao do template vinculado (mesma fonte da pilula da barra)
+  const editorApproval = useEditorApproval(projectAny, isAdmin);
+  const linkedApprovalStatus =
+    isAdmin &&
+    canUpdateLinkedTemplate &&
+    !!linkedTemplateId &&
+    editorApproval.target?.id === linkedTemplateId &&
+    (editorApproval.status === "pending" || editorApproval.status === "rejected")
+      ? (editorApproval.status as "pending" | "rejected")
+      : null;
+  const linkedTemplateName = editorApproval.target?.name || "template vinculado";
+  const blockedByConfirmation = approvalAction === "direct" && !directConfirmed;
 
   const data = useMutationState({
     filters: {
@@ -196,7 +218,12 @@ export const Navbar = ({
   };
 
   const handleUpdateExisting = async () => {
-    if (isSaving) return;
+    if (isSaving || blockedByConfirmation) return;
+    // Congela a escolha: o modal fecha e reseta o estado no sucesso
+    const action = linkedApprovalStatus ? approvalAction : "keep";
+    const expected = linkedApprovalStatus;
+    const targetId = linkedTemplateId;
+    const targetName = linkedTemplateName;
     const { pageDataUrls, thumbnailDataUrl } = await captureImages();
 
     saveAsTemplate.mutate(
@@ -208,7 +235,28 @@ export const Navbar = ({
       },
       {
         onSuccess: () => {
-          setModalOpen(false);
+          handleCloseModal();
+          if (!targetId || !expected) return;
+
+          if (action === "resubmit") {
+            // Link novo (o anterior ainda aberto e cancelado) e ja mostra pra copiar
+            requestApproval.mutate(targetId, {
+              onSuccess: () => setApprovalTemplate({ id: targetId, name: targetName }),
+              onError: () =>
+                toast.error(
+                  "Template atualizado, mas o link não foi gerado. Gere pelo menu do template na galeria."
+                ),
+            });
+          } else if (action === "direct") {
+            approveDirectly.mutate(
+              { templateId: targetId, expected },
+              {
+                onSuccess: () => toast.success("Template atualizado e aprovado. Já está liberado para os vendedores."),
+                onError: () =>
+                  toast.error("Template atualizado, mas não foi aprovado. Confira o status na galeria."),
+              }
+            );
+          }
         },
       }
     );
@@ -269,6 +317,8 @@ export const Navbar = ({
     setSelectedCategory(NO_CATEGORY);
     setPagesLocked(false);
     setRequiresApproval(false);
+    setApprovalAction("keep");
+    setDirectConfirmed(false);
     setModalView("choice");
   };
 
@@ -294,10 +344,109 @@ export const Navbar = ({
               </DialogHeader>
 
               <div className="space-y-3 py-2">
+                {linkedApprovalStatus && (
+                  <div
+                    className={cn(
+                      "rounded-lg border p-3 space-y-2",
+                      linkedApprovalStatus === "rejected"
+                        ? "border-red-200 bg-red-50/60"
+                        : "border-amber-200 bg-amber-50/60"
+                    )}
+                  >
+                    <div>
+                      <p className="text-sm font-medium text-slate-900">
+                        {linkedApprovalStatus === "rejected"
+                          ? "O template vinculado foi reprovado"
+                          : "O template vinculado está aguardando aprovação"}
+                      </p>
+                      <p className="text-xs text-slate-600 mt-0.5">
+                        Estas opções valem para o TEMPLATE{" "}
+                        <strong className="font-medium">{linkedTemplateName}</strong>, não para
+                        este projeto. Escolha antes de clicar em atualizar.
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5" role="radiogroup">
+                      <label className="flex items-start gap-2 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="approval-action"
+                          checked={approvalAction === "keep"}
+                          onChange={() => setApprovalAction("keep")}
+                          disabled={isSaving}
+                          className="mt-0.5 size-4 cursor-pointer"
+                        />
+                        <span className="text-sm text-slate-800">
+                          Só atualizar
+                          <span className="block text-xs text-slate-500">
+                            {linkedApprovalStatus === "rejected"
+                              ? "Continua reprovado e escondido dos vendedores."
+                              : "Continua aguardando; o link atual segue valendo."}
+                          </span>
+                        </span>
+                      </label>
+
+                      <label className="flex items-start gap-2 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="approval-action"
+                          checked={approvalAction === "resubmit"}
+                          onChange={() => setApprovalAction("resubmit")}
+                          disabled={isSaving}
+                          className="mt-0.5 size-4 cursor-pointer"
+                        />
+                        <span className="text-sm text-slate-800">
+                          {linkedApprovalStatus === "rejected"
+                            ? "Atualizar e reenviar para aprovação"
+                            : "Atualizar e gerar um novo link de aprovação"}
+                          <span className="block text-xs text-slate-500">
+                            {linkedApprovalStatus === "rejected"
+                              ? "Volta a aguardar aprovação e gera um link novo para enviar."
+                              : "O link atual deixa de funcionar; envie o novo a quem vai aprovar."}
+                          </span>
+                        </span>
+                      </label>
+
+                      <label className="flex items-start gap-2 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="approval-action"
+                          checked={approvalAction === "direct"}
+                          onChange={() => setApprovalAction("direct")}
+                          disabled={isSaving}
+                          className="mt-0.5 size-4 cursor-pointer"
+                        />
+                        <span className="text-xs text-slate-600">
+                          Atualizar e aprovar diretamente
+                          <span className="block text-slate-500">
+                            Publica para os vendedores sem passar pelo aprovador.
+                          </span>
+                        </span>
+                      </label>
+
+                      {approvalAction === "direct" && (
+                        <label className="ml-6 flex items-start gap-2 rounded-md border border-slate-200 bg-white p-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={directConfirmed}
+                            onChange={(e) => setDirectConfirmed(e.target.checked)}
+                            disabled={isSaving}
+                            className="mt-0.5 size-4 cursor-pointer"
+                          />
+                          <span className="text-xs text-slate-700">
+                            Confirmo que estou publicando sem aprovação de terceiros. Fica
+                            registrado no histórico com o meu nome.
+                          </span>
+                        </label>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 <button
                   type="button"
                   onClick={handleUpdateExisting}
-                  disabled={isSaving}
+                  disabled={isSaving || blockedByConfirmation}
                   className="w-full text-left bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg p-4 transition-colors disabled:opacity-50"
                 >
                   <div className="flex items-start gap-3">
@@ -582,6 +731,7 @@ export const Navbar = ({
             </div>
           )}
           <div className="ml-auto flex items-center gap-x-4">
+            <EditorApprovalBadge project={projectAny} isAdmin={isAdmin} />
             <Hint
               label={canUpdateLinkedTemplate ? "Atualizar/Criar Template" : "Salvar como Template"}
               side="bottom"

@@ -249,7 +249,10 @@ export const templateApprovals = pgTable("templateApprovals", {
     .references(() => brands.id, { onDelete: "cascade" }),
   token: text("token").notNull().unique(),          // 64 hex (256 bits), secreto
   status: text("status").notNull().default("pending"), // "pending" | "approved" | "rejected" | "canceled"
-  approverName: text("approverName"),               // nome digitado pelo aprovador
+  approverName: text("approverName"),               // nome digitado pelo aprovador (ou admin, se direct)
+  // Como foi decidido: null/"link" = aprovador externo via link;
+  // "direct" = admin aprovou direto, sem aprovacao de terceiros
+  method: text("method"),
   comment: text("comment"),                         // motivo da reprovacao
   decidedAt: timestamp("decidedAt", { mode: "date" }),
   expiresAt: timestamp("expiresAt", { mode: "date" }).notNull(),

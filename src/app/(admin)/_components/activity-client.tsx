@@ -36,6 +36,7 @@ const ACTION_LABELS: Record<string, string> = {
   "template.approval_requested": "Solicitou aprovação",
   "template.approved": "Template aprovado",
   "template.rejected": "Template reprovado",
+  "template.approved_directly": "Aprovado diretamente (sem link externo)",
 };
 
 // Cor por action especifica (tem prioridade sobre a cor do prefixo)
@@ -43,6 +44,7 @@ const ACTION_COLOR_OVERRIDES: Record<string, string> = {
   "template.approval_requested": "bg-amber-100 text-amber-800",
   "template.approved": "bg-emerald-100 text-emerald-700",
   "template.rejected": "bg-red-100 text-red-700",
+  "template.approved_directly": "bg-indigo-100 text-indigo-700",
 };
 
 // Decisoes vem do aprovador EXTERNO (sem login): o autor e o nome digitado
@@ -196,7 +198,9 @@ export function ActivityClient({ brands }: ActivityClientProps) {
                   <p className="text-xs text-slate-500 truncate">
                     {isExternal
                       ? <>por {meta.approverName ?? "aprovador"} (via link de aprovação, sem login)</>
-                      : <>por {e.authorName || e.authorEmail || "desconhecido"}</>}
+                      : e.action === "template.approved_directly"
+                        ? <>por {e.authorName || e.authorEmail || "desconhecido"} — sem aprovação de terceiros</>
+                        : <>por {e.authorName || e.authorEmail || "desconhecido"}</>}
                     {entityLabel && <> · {entityLabel}</>}
                   </p>
                 </div>

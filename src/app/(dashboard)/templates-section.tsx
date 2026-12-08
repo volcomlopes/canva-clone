@@ -453,6 +453,15 @@ export const TemplatesSection = () => {
                       ? () => setApprovalTemplate({ id: template.id, name: template.name })
                       : undefined
                   }
+                  onApprovalInfo={
+                    isAdmin &&
+                    template.templateVisibility === "official" &&
+                    (template.approvalStatus === "pending" ||
+                      template.approvalStatus === "rejected" ||
+                      template.approvalStatus === "approved")
+                      ? () => setApprovalTemplate({ id: template.id, name: template.name })
+                      : undefined
+                  }
                   approvalLinkLabel={
                     template.approvalStatus === "rejected"
                       ? "Reenviar para aprovação"

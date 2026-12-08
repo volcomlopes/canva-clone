@@ -45,6 +45,8 @@ interface TemplateCardProps {
   onValidity?: () => void;
   // Link de aprovacao (so admin, template pending/rejected)
   onApprovalLink?: () => void;
+  // Selo clicavel (admin + oficial com status): abre o modal da aprovacao
+  onApprovalInfo?: () => void;
   approvalLinkLabel?: string;
   approvalStatus?: string | null;
   // So passado para admin: vendedor nunca ve o selo de validade
@@ -69,6 +71,7 @@ export const TemplateCard = ({
   onAudience,
   onValidity,
   onApprovalLink,
+  onApprovalInfo,
   approvalLinkLabel,
   approvalStatus,
   validity,
@@ -79,8 +82,8 @@ export const TemplateCard = ({
       )
     : null;
 
-  // Selo de aprovacao so com onApprovalLink (admin + oficial pending/rejected)
-  const approvalBadge = onApprovalLink ? describeApprovalStatus(approvalStatus) : null;
+  // Selo de aprovacao so com onApprovalInfo (admin + oficial pending/rejected/approved)
+  const approvalBadge = onApprovalInfo ? describeApprovalStatus(approvalStatus) : null;
 
   const handleDeleteClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -114,6 +117,11 @@ export const TemplateCard = ({
   const handleApprovalLinkClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     onApprovalLink?.();
+  };
+
+  const handleApprovalInfoClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    onApprovalInfo?.();
   };
 
   const showMove = !!onMove;
@@ -166,7 +174,7 @@ export const TemplateCard = ({
               // Clicavel: abre o modal (link / motivo da reprovacao)
               <button
                 type="button"
-                onClick={handleApprovalLinkClick}
+                onClick={handleApprovalInfoClick}
                 title={approvalBadge.hint}
                 aria-label={`${approvalBadge.label}. ${approvalBadge.hint}`}
                 className={cn(
