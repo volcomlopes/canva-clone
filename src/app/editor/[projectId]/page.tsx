@@ -24,14 +24,8 @@ const EditorProjectIdPage = ({
     isError
   } = useGetProject(params.projectId);
 
-  if (isLoading || !data) {
-    return (
-      <div className="h-full flex flex-col items-center justify-center">
-        <Loader className="size-6 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
-
+  // Erro primeiro: com erro, data fica vazio e o loader prenderia a tela
+  // num spinner infinito (projeto inexistente ou sem permissao)
   if (isError) {
     return (
       <div className="h-full flex flex-col gap-y-5 items-center justify-center">
@@ -44,6 +38,14 @@ const EditorProjectIdPage = ({
             Back to Home
           </Link>
         </Button>
+      </div>
+    );
+  }
+
+  if (isLoading || !data) {
+    return (
+      <div className="h-full flex flex-col items-center justify-center">
+        <Loader className="size-6 animate-spin text-muted-foreground" />
       </div>
     );
   }
