@@ -11,14 +11,36 @@ interface SaveTemplateArgs {
   name?: string;
   targetTemplateId?: string;
   thumbnailDataUrl?: string;
+  // Laminas (multipagina), na ordem das paginas. [] = sem laminas.
+  pageDataUrls?: string[];
   categoryId?: string | null;
   pagesLocked?: boolean;
+  requiresApproval?: boolean;
 }
 
 const dataUrlToFile = async function (dataUrl: string, filename: string): Promise<File> {
   const response = await fetch(dataUrl);
   const blob = await response.blob();
   return new File([blob], filename, { type: blob.type });
+};
+
+// Sobe as laminas num envio so e devolve as URLs NA ORDEM das paginas.
+// Tudo ou nada: se faltar alguma, devolve null.
+const uploadPages = async function (dataUrls: string[]): Promise<string[] | null> {
+  const stamp = Date.now();
+  const files = await Promise.all(
+    dataUrls.map((d, i) =>
+      dataUrlToFile(d, `template-${stamp}-page-${String(i + 1).padStart(2, "0")}.jpg`)
+    )
+  );
+
+  const result = await uploadFiles("templatePageUploader", { files });
+  if (!result || result.length !== files.length) return null;
+
+  // Ordena pelo nome do arquivo (page-01, page-02, ...), nao pela ordem de chegada
+  const byName = new Map(result.map((r) => [r.name, r.url]));
+  const urls = files.map((f) => byName.get(f.name));
+  return urls.every((u): u is string => !!u) ? urls : null;
 };
 
 export const useSaveAsTemplate = (projectId: string) => {
@@ -47,6 +69,25 @@ export const useSaveAsTemplate = (projectId: string) => {
         }
       }
 
+      // Laminas: undefined = nao mexe; [] = limpa; lista = substitui
+      let pageThumbnails: string[] | undefined;
+      let pagesFailed = false;
+      if (args.pageDataUrls) {
+        if (args.pageDataUrls.length === 0) {
+          pageThumbnails = [];
+        } else {
+          try {
+            const urls = await uploadPages(args.pageDataUrls);
+            pageThumbnails = urls ?? [];
+            pagesFailed = !urls;
+          } catch (error) {
+            console.warn("Falha no upload das laminas:", error);
+            pageThumbnails = [];
+            pagesFailed = true;
+          }
+        }
+      }
+
       const response = await fetch(
         `/api/projects/${projectId}/save-as-template`,
         {
@@ -61,6 +102,8 @@ export const useSaveAsTemplate = (projectId: string) => {
             thumbnailUrl: thumbnailUrl,
             categoryId: args.categoryId ?? null,
             pagesLocked: args.pagesLocked ?? false,
+            requiresApproval: args.requiresApproval ?? false,
+            pageThumbnails: pageThumbnails,
           }),
         }
       );
@@ -69,7 +112,8 @@ export const useSaveAsTemplate = (projectId: string) => {
         throw new Error("Failed to save as template");
       }
 
-      return await response.json();
+      const json = await response.json();
+      return { ...json, pagesFailed };
     },
     onSuccess: async function (data) {
       const mode = data.mode || "create";
@@ -77,6 +121,10 @@ export const useSaveAsTemplate = (projectId: string) => {
         toast.success("Template atualizado!");
       } else {
         toast.success("Template salvo!");
+      }
+
+      if (data.pagesFailed) {
+        toast.warning("Não foi possível gerar as imagens de todas as páginas. Ficou só a capa.");
       }
 
       await queryClient.invalidateQueries({ queryKey: ["templates"] });

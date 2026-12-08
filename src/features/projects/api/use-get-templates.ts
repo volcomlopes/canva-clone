@@ -6,13 +6,18 @@ import { InferRequestType, InferResponseType } from "hono";
 export type ResponseType = InferResponseType<typeof client.api.projects.templates.$get, 200>;
 type RequestType = InferRequestType<typeof client.api.projects.templates.$get>["query"];
 
-export const useGetTemplates = (apiQuery: RequestType) => {
+export const useGetTemplates = (
+  apiQuery: RequestType,
+  options: { enabled?: boolean } = {}
+) => {
   const query = useQuery({
+    enabled: options.enabled ?? true,
     queryKey: [
       "templates",
       {
         page: apiQuery.page,
         limit: apiQuery.limit,
+        approval: apiQuery.approval,
       },
     ],
     queryFn: async () => {

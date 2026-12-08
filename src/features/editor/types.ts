@@ -250,6 +250,7 @@ export interface Editor {
   movePage: (pageId: string, direction: "left" | "right") => void;
   getPageThumb: (pageId: string) => string | null;
   generateCoverThumbnail: () => Promise<string | undefined>;
+  generatePageThumbnails: () => Promise<string[]>;
   savePng: () => void;
   saveJpg: () => void;
   saveSvg: () => void;

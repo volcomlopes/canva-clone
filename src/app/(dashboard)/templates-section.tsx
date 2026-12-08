@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader, TriangleAlert, ChevronDown, Plus, Folder, FolderMinus, Layers, MoreVertical, Pencil, Trash, CalendarClock } from "lucide-react";
+import { Loader, TriangleAlert, ChevronDown, Plus, Folder, FolderMinus, Layers, MoreVertical, Pencil, Trash, CalendarClock, ClipboardCheck } from "lucide-react";
 
 import { usePaywall } from "@/features/subscriptions/hooks/use-paywall";
 
@@ -20,6 +20,7 @@ import { useDeleteTemplateCategory } from "@/features/template-categories/api/us
 import { TemplateAudienceModal } from "@/features/template-audience/components/template-audience-modal";
 import { TemplateValidityModal, type ValidityTemplate } from "@/features/template-validity/components/template-validity-modal";
 import { useGetExpiringCount } from "@/features/template-validity/api/use-get-expiring-count";
+import { ApprovalLinkModal, type ApprovalTemplate } from "@/features/template-approval/components/approval-link-modal";
 import { EXPIRING_SOON_DAYS } from "@/lib/date-br";
 
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,8 @@ const LOAD_MORE_STEP = 12;
 
 const UNCATEGORIZED = "__uncategorized__";
 const ALL = "__all__";
+const PENDING = "__pending__"; // em aprovacao (so admin)
+const PENDING_LIMIT = 100;
 
 export const TemplatesSection = () => {
   const { shouldBlock, triggerPaywall } = usePaywall();
@@ -69,6 +72,7 @@ export const TemplatesSection = () => {
   const [selectedFolder, setSelectedFolder] = useState<string>(ALL);
   const [audienceTemplate, setAudienceTemplate] = useState<{ id: string; name: string } | null>(null);
   const [validityTemplate, setValidityTemplate] = useState<ValidityTemplate | null>(null);
+  const [approvalTemplate, setApprovalTemplate] = useState<ApprovalTemplate | null>(null);
 
   const {
     data,
@@ -81,6 +85,14 @@ export const TemplatesSection = () => {
 
   // Contador "X vencem nos proximos 7 dias" (so admin; vendedor nem faz a chamada)
   const { data: expiringCount } = useGetExpiringCount(isAdmin);
+
+  // "Pendentes": templates em aprovacao, buscados NO SERVIDOR (a galeria e
+  // paginada; filtrar so o que ja carregou esconderia os mais antigos)
+  const { data: pendingData } = useGetTemplates(
+    { page: "1", limit: String(PENDING_LIMIT), approval: "open" },
+    { enabled: isAdmin }
+  );
+  const pendingCount = pendingData?.length ?? 0;
 
   const onClick = (template: ResponseType["data"][0]) => {
     if (template.isPro && shouldBlock) {
@@ -171,7 +183,9 @@ export const TemplatesSection = () => {
     return false;
   };
 
-  const filteredData = (data || []).filter((template) => {
+  const showingPending = isAdmin && selectedFolder === PENDING;
+
+  const filteredData = showingPending ? (pendingData || []) : (data || []).filter((template) => {
     if (selectedFolder === ALL) return true;
     // @ts-ignore - templateCategoryId vem do endpoint
     const catId = template.templateCategoryId || null;
@@ -189,7 +203,7 @@ export const TemplatesSection = () => {
     }).length;
   };
 
-  const hasMore = data && data.length === limit;
+  const hasMore = !showingPending && data && data.length === limit;
 
   if (isLoading) {
     return (
@@ -247,6 +261,10 @@ export const TemplatesSection = () => {
         template={validityTemplate}
         onClose={() => setValidityTemplate(null)}
       />
+      <ApprovalLinkModal
+        template={approvalTemplate}
+        onClose={() => setApprovalTemplate(null)}
+      />
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <h3 className="font-semibold text-lg">
           Comece com um template
@@ -290,6 +308,25 @@ export const TemplatesSection = () => {
               <span className="flex-1">Todos</span>
               <span className="text-xs text-slate-400">{countFor(ALL)}</span>
             </button>
+
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setSelectedFolder(PENDING)}
+                className={folderItemClass(selectedFolder === PENDING)}
+                title="Templates aguardando aprovação ou reprovados"
+              >
+                <ClipboardCheck className="size-4" />
+                <span className="flex-1">Pendentes</span>
+                {pendingCount > 0 ? (
+                  <span className="text-[11px] font-medium px-1.5 rounded bg-amber-100 text-amber-800">
+                    {pendingCount >= PENDING_LIMIT ? `${PENDING_LIMIT}+` : pendingCount}
+                  </span>
+                ) : (
+                  <span className="text-xs text-slate-400">0</span>
+                )}
+              </button>
+            )}
 
             {categories?.map((cat) => (
               <div
@@ -358,7 +395,9 @@ export const TemplatesSection = () => {
             <div className="flex flex-col items-center justify-center h-40 text-center border border-dashed border-slate-200 rounded-lg">
               <FolderMinus className="size-8 text-slate-300 mb-2" />
               <p className="text-sm text-slate-500">
-                Nenhum template nesta pasta ainda
+                {showingPending
+                  ? "Nenhum template em aprovação"
+                  : "Nenhum template nesta pasta ainda"}
               </p>
             </div>
           ) : (
@@ -406,6 +445,20 @@ export const TemplatesSection = () => {
                           })
                       : undefined
                   }
+                  onApprovalLink={
+                    isAdmin &&
+                    template.templateVisibility === "official" &&
+                    (template.approvalStatus === "pending" ||
+                      template.approvalStatus === "rejected")
+                      ? () => setApprovalTemplate({ id: template.id, name: template.name })
+                      : undefined
+                  }
+                  approvalLinkLabel={
+                    template.approvalStatus === "rejected"
+                      ? "Reenviar para aprovação"
+                      : "Link de aprovação"
+                  }
+                  approvalStatus={template.approvalStatus}
                   validity={
                     isAdmin && template.templateVisibility === "official"
                       ? {

@@ -155,6 +155,40 @@ export const ourFileRouter = {
         brandId: metadata.brandId,
       };
     }),
+
+  // Rota: laminas de template multipagina (1 imagem por pagina, ao salvar)
+  // Mesma regra de acesso do thumbnail; aceita varias imagens num envio.
+  templatePageUploader: f({
+    image: {
+      maxFileSize: "2MB",
+      maxFileCount: 30,
+    },
+  })
+    .middleware(async () => {
+      const session = await auth();
+
+      if (!session?.user) {
+        throw new UploadThingError("Unauthorized");
+      }
+
+      const { brandId } = await getEffectiveBrand();
+      const effectiveBrandId = brandId || session.user.brandId;
+
+      if (!effectiveBrandId) {
+        throw new UploadThingError("Marca nao identificada");
+      }
+
+      return {
+        userId: session.user.id,
+        brandId: effectiveBrandId,
+      };
+    })
+    .onUploadComplete(async ({ metadata, file }) => {
+      return {
+        url: file.url,
+        brandId: metadata.brandId,
+      };
+    }),
 } satisfies FileRouter;
 
 export type OurFileRouter = typeof ourFileRouter;

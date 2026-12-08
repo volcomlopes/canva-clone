@@ -33,7 +33,20 @@ const ACTION_LABELS: Record<string, string> = {
   "user.login": "Fez login",
   "template.audience_changed": "Alterou o público de um template",
   "template.validity_changed": "Alterou a validade de um template",
+  "template.approval_requested": "Solicitou aprovação",
+  "template.approved": "Template aprovado",
+  "template.rejected": "Template reprovado",
 };
+
+// Cor por action especifica (tem prioridade sobre a cor do prefixo)
+const ACTION_COLOR_OVERRIDES: Record<string, string> = {
+  "template.approval_requested": "bg-amber-100 text-amber-800",
+  "template.approved": "bg-emerald-100 text-emerald-700",
+  "template.rejected": "bg-red-100 text-red-700",
+};
+
+// Decisoes vem do aprovador EXTERNO (sem login): o autor e o nome digitado
+const EXTERNAL_DECISIONS = new Set(["template.approved", "template.rejected"]);
 
 const ENTITY_LABELS: Record<string, string> = {
   template: "Template",
@@ -49,24 +62,39 @@ const ACTION_COLORS: Record<string, string> = {
   user: "bg-amber-100 text-amber-700",
 };
 
-function getActionLabel(action: string) {
+interface ParsedMetadata {
+  name: string | null;
+  approverName: string | null;
+  comment: string | null;
+}
+
+// Le campos conhecidos do metadata (JSON string); ignora o resto
+function parseMetadata(metadata: string | null): ParsedMetadata {
+  const empty = { name: null, approverName: null, comment: null };
+  if (!metadata) return empty;
+  try {
+    const p = JSON.parse(metadata);
+    const str = (v: unknown) => (typeof v === "string" && v.trim() ? v : null);
+    return { name: str(p?.name), approverName: str(p?.approverName), comment: str(p?.comment) };
+  } catch {
+    return empty;
+  }
+}
+
+function getActionLabel(action: string, meta: ParsedMetadata) {
+  if (action === "template.approved" && meta.approverName) {
+    return `Aprovado por ${meta.approverName}`;
+  }
+  if (action === "template.rejected" && meta.approverName) {
+    return `Reprovado por ${meta.approverName}`;
+  }
   return ACTION_LABELS[action] ?? action;
 }
 
 function getActionColor(action: string) {
+  if (ACTION_COLOR_OVERRIDES[action]) return ACTION_COLOR_OVERRIDES[action];
   const prefix = action.split(".")[0];
   return ACTION_COLORS[prefix] ?? "bg-slate-100 text-slate-600";
-}
-
-// Le o "name" do metadata (JSON string), se houver
-function getMetadataName(metadata: string | null): string | null {
-  if (!metadata) return null;
-  try {
-    const parsed = JSON.parse(metadata);
-    return typeof parsed?.name === "string" ? parsed.name : null;
-  } catch {
-    return null;
-  }
 }
 
 export function ActivityClient({ brands }: ActivityClientProps) {
@@ -135,7 +163,9 @@ export function ActivityClient({ brands }: ActivityClientProps) {
       {brandId && !isLoading && events && events.length > 0 && (
         <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-100">
           {events.map((e) => {
-            const name = getMetadataName(e.metadata);
+            const meta = parseMetadata(e.metadata);
+            const name = meta.name;
+            const isExternal = EXTERNAL_DECISIONS.has(e.action);
             const entityLabel = e.entityType
               ? ENTITY_LABELS[e.entityType] ?? e.entityType
               : null;
@@ -150,7 +180,7 @@ export function ActivityClient({ brands }: ActivityClientProps) {
                     <span
                       className={`text-[11px] font-medium px-1.5 py-0.5 rounded shrink-0 ${getActionColor(e.action)}`}
                     >
-                      {getActionLabel(e.action)}
+                      {getActionLabel(e.action, meta)}
                     </span>
                     {name && (
                       <span className="text-sm font-medium text-slate-900 truncate">
@@ -158,8 +188,15 @@ export function ActivityClient({ brands }: ActivityClientProps) {
                       </span>
                     )}
                   </div>
+                  {e.action === "template.rejected" && meta.comment && (
+                    <p className="text-xs text-red-700 truncate" title={meta.comment}>
+                      “{meta.comment}”
+                    </p>
+                  )}
                   <p className="text-xs text-slate-500 truncate">
-                    por {e.authorName || e.authorEmail || "desconhecido"}
+                    {isExternal
+                      ? <>por {meta.approverName ?? "aprovador"} (via link de aprovação, sem login)</>
+                      : <>por {e.authorName || e.authorEmail || "desconhecido"}</>}
                     {entityLabel && <> · {entityLabel}</>}
                   </p>
                 </div>

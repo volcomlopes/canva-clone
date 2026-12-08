@@ -47,3 +47,6 @@ set-my-user.mjs
 my-user-backup.json
 add-template-validity-columns.mjs
 template-validity.mjs
+create-template-approvals.mjs
+template-approval.mjs
+teste-furo-a.mjs

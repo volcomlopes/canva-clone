@@ -231,6 +231,50 @@ export const templateAudienceRelations = relations(templateAudience, ({ one }) =
 }));
 
 // ============================================
+// TEMPLATE APPROVALS - Pedidos de aprovacao por link (1 linha por link gerado)
+// O link publico e /aprovar/<token>. Token forte, expira, vale 1 uso.
+// Gerar novo link cancela o anterior ainda nao usado (status "canceled").
+// O comentario da reprovacao mora aqui (comentario "geral"). PINs ancorados
+// no canvas (futuro) terao tabela propria, ligada a esta por approvalId.
+// ============================================
+export const templateApprovals = pgTable("templateApprovals", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  templateId: text("templateId")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  brandId: text("brandId")
+    .notNull()
+    .references(() => brands.id, { onDelete: "cascade" }),
+  token: text("token").notNull().unique(),          // 64 hex (256 bits), secreto
+  status: text("status").notNull().default("pending"), // "pending" | "approved" | "rejected" | "canceled"
+  approverName: text("approverName"),               // nome digitado pelo aprovador
+  comment: text("comment"),                         // motivo da reprovacao
+  decidedAt: timestamp("decidedAt", { mode: "date" }),
+  expiresAt: timestamp("expiresAt", { mode: "date" }).notNull(),
+  usedAt: timestamp("usedAt", { mode: "date" }),    // preenchido ao decidir (ou cancelar)
+  createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+  createdBy: text("createdBy")
+    .references(() => users.id, { onDelete: "set null" }),
+});
+
+export const templateApprovalsRelations = relations(templateApprovals, ({ one }) => ({
+  template: one(projects, {
+    fields: [templateApprovals.templateId],
+    references: [projects.id],
+  }),
+  brand: one(brands, {
+    fields: [templateApprovals.brandId],
+    references: [brands.id],
+  }),
+  creator: one(users, {
+    fields: [templateApprovals.createdBy],
+    references: [users.id],
+  }),
+}));
+
+// ============================================
 // RELACIONAMENTOS
 // ============================================
 export const usersRelations = relations(users, ({ many, one }) => ({
@@ -360,6 +404,12 @@ export const projects = pgTable("project", {
   // Validade do template (texto "YYYY-MM-DD", sem hora; fuso aplicado na comparacao)
   availableFrom: text("availableFrom"),   // null = sempre valeu
   availableUntil: text("availableUntil"), // null = nunca expira
+  // Aprovacao por link: null = sem aprovacao (publicado) | "pending" | "approved" | "rejected"
+  // So muda por action/rota propria, nunca pelo PATCH (allowlist).
+  approvalStatus: text("approvalStatus"),
+  // Imagem de cada lamina (templates multipagina): JSON array de URLs.
+  // null = template de 1 pagina ou salvo antes desta coluna (so a capa).
+  pageThumbnails: text("pageThumbnails"),
   createdAt: timestamp("createdAt", { mode: "date" }).notNull(),
   updatedAt: timestamp("updatedAt", { mode: "date" }).notNull(),
 });

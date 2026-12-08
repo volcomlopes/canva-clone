@@ -296,7 +296,8 @@ const buildEditor = ({
   const renderPageToDataUrl = (
     pageJson: any,
     format: "png" | "jpeg",
-    multiplier: number = 1
+    multiplier: number = 1,
+    quality: number = 1
   ): Promise<string | null> => {
     return new Promise((resolve) => {
       canvas.loadFromJSON(pageJson || {}, () => {
@@ -317,7 +318,7 @@ const buildEditor = ({
 
             const dataUrl = canvas.toDataURL({
               format: format,
-              quality: 1,
+              quality: quality,
               // @ts-ignore
               width: wsWidth,
               height: wsHeight,
@@ -708,6 +709,59 @@ const buildEditor = ({
       });
     },
     
+    // Gera uma imagem JPEG de CADA pagina (laminas), max 800px no maior lado.
+    // So para multipagina: 1 pagina devolve [] (a capa ja basta).
+    // Tudo ou nada: se alguma pagina falhar, devolve [] (melhor mostrar so a
+    // capa do que um conjunto incompleto como se fosse completo).
+    // So resolve DEPOIS de devolver o canvas a pagina do usuario, entao pode
+    // ser seguida de generateCoverThumbnail sem disputar o canvas.
+    generatePageThumbnails: async (): Promise<string[]> => {
+      const pages = getAllPagesForExport();
+      if (pages.length <= 1) return [];
+
+      const activeId = activePageIdRef.current;
+      const workspace = getWorkspace() as fabric.Rect | undefined;
+      const larger = Math.max(workspace?.width || 1080, workspace?.height || 1080);
+      const MAX = 800;
+      const multiplier = larger > MAX ? MAX / larger : 1;
+
+      isExportingRef.current = true;
+      const images: string[] = [];
+      let failed = false;
+
+      try {
+        for (let i = 0; i < pages.length; i++) {
+          const dataUrl = await renderPageToDataUrl(pages[i].json, "jpeg", multiplier, 0.85);
+          if (!dataUrl) {
+            failed = true;
+            break;
+          }
+          images.push(dataUrl);
+        }
+      } catch {
+        failed = true;
+      }
+
+      // Volta pra pagina do usuario e ESPERA terminar
+      await new Promise<void>((resolve) => {
+        const page = documentRef.current.pages.find((p: any) => p.id === activeId);
+        if (!page) {
+          resolve();
+          return;
+        }
+        canvas.loadFromJSON(page.json || {}, () => {
+          autoZoom();
+          resolve();
+        });
+      });
+
+      setTimeout(() => {
+        isExportingRef.current = false;
+      }, 300);
+
+      return failed ? [] : images;
+    },
+
     // Sincroniza o canvas atual no documento (regra de ouro - Opcao 1)
     syncActivePage: () => {
       const currentJson = canvas.toJSON(JSON_KEYS);

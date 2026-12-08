@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { toast } from "sonner";
 import { CiFileOn } from "react-icons/ci";
 import { BsCloudCheck, BsCloudSlash } from "react-icons/bs";
 import { useFilePicker } from "use-file-picker";
@@ -27,6 +28,8 @@ import { useGetProject } from "@/features/projects/api/use-get-project";
 import { useGetBrandSettings } from "@/features/brand-settings/api/use-get-brand-settings";
 import { useGetTemplateCategories } from "@/features/template-categories/api/use-get-template-categories";
 import { useTrackActivity } from "@/features/activity-log/api/use-track-activity";
+import { useRequestApproval } from "@/features/template-approval/api/use-request-approval";
+import { ApprovalLinkModal, type ApprovalTemplate } from "@/features/template-approval/components/approval-link-modal";
 
 import { cn } from "@/lib/utils";
 import { Hint } from "@/components/hint";
@@ -89,6 +92,9 @@ export const Navbar = ({
   const [templateName, setTemplateName] = useState("");
   const [selectedCategory, setSelectedCategory] = useState(NO_CATEGORY);
   const [pagesLocked, setPagesLocked] = useState(false);
+  const [requiresApproval, setRequiresApproval] = useState(false);
+  const [approvalTemplate, setApprovalTemplate] = useState<ApprovalTemplate | null>(null);
+  const requestApproval = useRequestApproval();
 
   const { data: project } = useGetProject(id);
   const { data: brandSettings } = useGetBrandSettings();
@@ -139,6 +145,10 @@ export const Navbar = ({
   const isPending = currentStatus === "pending";
 
   const saveAsTemplate = useSaveAsTemplate(id);
+  // Captura das imagens (capa + laminas) roda ANTES da mutation e pode levar
+  // alguns segundos em carrossel: trava os botoes nesse intervalo tambem
+  const [isCapturing, setIsCapturing] = useState(false);
+  const isSaving = isCapturing || saveAsTemplate.isPending;
 
   const { openFilePicker } = useFilePicker({
     accept: ".json",
@@ -172,14 +182,29 @@ export const Navbar = ({
     setModalOpen(true);
   };
 
+  // Laminas ANTES da capa: generatePageThumbnails so termina depois de
+  // devolver o canvas a pagina do usuario, entao a capa nao disputa o canvas
+  const captureImages = async () => {
+    setIsCapturing(true);
+    try {
+      const pageDataUrls = (await editor?.generatePageThumbnails()) ?? [];
+      const thumbnailDataUrl = await editor?.generateCoverThumbnail();
+      return { pageDataUrls, thumbnailDataUrl };
+    } finally {
+      setIsCapturing(false);
+    }
+  };
+
   const handleUpdateExisting = async () => {
-    const thumbnailDataUrl = await editor?.generateCoverThumbnail();
+    if (isSaving) return;
+    const { pageDataUrls, thumbnailDataUrl } = await captureImages();
 
     saveAsTemplate.mutate(
       {
         mode: "update",
         targetTemplateId: linkedTemplateId || undefined,
         thumbnailDataUrl: thumbnailDataUrl,
+        pageDataUrls: pageDataUrls,
       },
       {
         onSuccess: () => {
@@ -198,25 +223,41 @@ export const Navbar = ({
 
   const handleConfirmCreate = async () => {
     const trimmed = templateName.trim();
-    if (!trimmed) return;
+    if (!trimmed || isSaving) return;
 
-    const thumbnailDataUrl = await editor?.generateCoverThumbnail();
+    const { pageDataUrls, thumbnailDataUrl } = await captureImages();
     const categoryId =
       selectedCategory === NO_CATEGORY ? null : selectedCategory;
+    const wantsApproval = isAdmin && requiresApproval;
 
     saveAsTemplate.mutate(
       {
         mode: "create",
         name: trimmed,
         thumbnailDataUrl: thumbnailDataUrl,
+        pageDataUrls: pageDataUrls,
         categoryId: categoryId,
         pagesLocked: pagesLocked,
+        requiresApproval: wantsApproval,
       },
       {
-        onSuccess: () => {
+        onSuccess: (response) => {
           setModalOpen(false);
           setTemplateName("");
           setSelectedCategory(NO_CATEGORY);
+          setRequiresApproval(false);
+
+          // Nasceu aguardando aprovacao: gera o link e ja mostra pra copiar
+          const created = response?.data;
+          if (wantsApproval && created?.approvalStatus === "pending") {
+            requestApproval.mutate(created.id, {
+              onSuccess: () => setApprovalTemplate({ id: created.id, name: created.name }),
+              onError: () =>
+                toast.error(
+                  "Template salvo, mas o link não foi gerado. Gere pelo menu do template na galeria."
+                ),
+            });
+          }
         },
       }
     );
@@ -227,6 +268,7 @@ export const Navbar = ({
     setTemplateName("");
     setSelectedCategory(NO_CATEGORY);
     setPagesLocked(false);
+    setRequiresApproval(false);
     setModalView("choice");
   };
 
@@ -255,7 +297,7 @@ export const Navbar = ({
                 <button
                   type="button"
                   onClick={handleUpdateExisting}
-                  disabled={saveAsTemplate.isPending}
+                  disabled={isSaving}
                   className="w-full text-left bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg p-4 transition-colors disabled:opacity-50"
                 >
                   <div className="flex items-start gap-3">
@@ -276,7 +318,7 @@ export const Navbar = ({
                 <button
                   type="button"
                   onClick={handleGoToCreateNew}
-                  disabled={saveAsTemplate.isPending}
+                  disabled={isSaving}
                   className="w-full text-left bg-white hover:bg-slate-50 border border-slate-200 rounded-lg p-4 transition-colors disabled:opacity-50"
                 >
                   <div className="flex items-start gap-3">
@@ -382,6 +424,27 @@ export const Navbar = ({
                     </label>
                   </div>
                 )}
+
+                {isAdmin && (
+                  <div className="flex items-start gap-3 rounded-lg border border-slate-200 p-3">
+                    <input
+                      type="checkbox"
+                      id="requires-approval"
+                      checked={requiresApproval}
+                      onChange={(e) => setRequiresApproval(e.target.checked)}
+                      className="mt-0.5 size-4 cursor-pointer"
+                    />
+                    <label htmlFor="requires-approval" className="cursor-pointer">
+                      <p className="text-sm font-medium text-slate-900">
+                        Esta arte precisa de aprovação antes de ser publicada
+                      </p>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        O template fica escondido dos vendedores até ser aprovado. Você
+                        recebe um link para enviar a quem vai aprovar (não precisa de login).
+                      </p>
+                    </label>
+                  </div>
+                )}
               </div>
 
               <DialogFooter>
@@ -389,7 +452,7 @@ export const Navbar = ({
                   <Button
                     variant="ghost"
                     onClick={() => setModalView("choice")}
-                    disabled={saveAsTemplate.isPending}
+                    disabled={isSaving}
                   >
                     Voltar
                   </Button>
@@ -397,15 +460,15 @@ export const Navbar = ({
                 <Button
                   variant="outline"
                   onClick={handleCloseModal}
-                  disabled={saveAsTemplate.isPending}
+                  disabled={isSaving}
                 >
                   Cancelar
                 </Button>
                 <Button
                   onClick={handleConfirmCreate}
-                  disabled={!templateName.trim() || saveAsTemplate.isPending}
+                  disabled={!templateName.trim() || isSaving}
                 >
-                  {saveAsTemplate.isPending ? (
+                  {isSaving ? (
                     <>
                       <Loader className="size-4 mr-2 animate-spin" />
                       Salvando...
@@ -419,6 +482,11 @@ export const Navbar = ({
           )}
         </DialogContent>
       </Dialog>
+
+      <ApprovalLinkModal
+        template={approvalTemplate}
+        onClose={() => setApprovalTemplate(null)}
+      />
 
       <nav className="w-full flex items-center p-4 h-[68px] gap-x-8 border-b lg:pl-[34px]">
         <Logo />
@@ -523,9 +591,9 @@ export const Navbar = ({
                 variant="outline"
                 size="sm"
                 onClick={openTemplateModal}
-                disabled={saveAsTemplate.isPending}
+                disabled={isSaving}
               >
-                {saveAsTemplate.isPending ? (
+                {isSaving ? (
                   <Loader className="size-4 mr-2 animate-spin" />
                 ) : canUpdateLinkedTemplate ? (
                   <RefreshCw className="size-4 mr-2" />

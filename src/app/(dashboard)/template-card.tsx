@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { Crown, MoreHorizontal, Trash, Pencil, FolderInput, Check, Users, CalendarClock } from "lucide-react";
+import { Crown, MoreHorizontal, Trash, Pencil, FolderInput, Check, Users, CalendarClock, Link as LinkIcon } from "lucide-react";
 
 import {
   DropdownMenuContent,
@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { getValidityStatus } from "@/lib/date-br";
 import { describeValidityStatus } from "@/features/template-validity/lib/validity-display";
+import { describeApprovalStatus } from "@/features/template-approval/lib/approval-display";
 
 interface TemplateFolder {
   id: string;
@@ -42,6 +43,10 @@ interface TemplateCardProps {
   onMove?: (categoryId: string | null) => void;
   onAudience?: () => void;
   onValidity?: () => void;
+  // Link de aprovacao (so admin, template pending/rejected)
+  onApprovalLink?: () => void;
+  approvalLinkLabel?: string;
+  approvalStatus?: string | null;
   // So passado para admin: vendedor nunca ve o selo de validade
   validity?: { availableFrom: string | null; availableUntil: string | null };
 };
@@ -63,6 +68,9 @@ export const TemplateCard = ({
   onMove,
   onAudience,
   onValidity,
+  onApprovalLink,
+  approvalLinkLabel,
+  approvalStatus,
   validity,
 }: TemplateCardProps) => {
   const validityBadge = validity
@@ -70,6 +78,9 @@ export const TemplateCard = ({
         getValidityStatus(validity.availableFrom, validity.availableUntil)
       )
     : null;
+
+  // Selo de aprovacao so com onApprovalLink (admin + oficial pending/rejected)
+  const approvalBadge = onApprovalLink ? describeApprovalStatus(approvalStatus) : null;
 
   const handleDeleteClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -98,6 +109,11 @@ export const TemplateCard = ({
   const handleValidityClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     onValidity?.();
+  };
+
+  const handleApprovalLinkClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    onApprovalLink?.();
   };
 
   const showMove = !!onMove;
@@ -144,14 +160,33 @@ export const TemplateCard = ({
           </div>
         )}
 
-        {validityBadge?.shortLabel && (
-          <div
-            className={cn(
-              "absolute bottom-2 left-2 z-10 px-2 py-0.5 rounded text-[11px] font-medium pointer-events-none shadow-sm",
-              validityBadge.className
+        {(approvalBadge || validityBadge?.shortLabel) && (
+          <div className="absolute bottom-2 left-2 right-2 z-10 flex flex-wrap gap-1 pointer-events-none">
+            {approvalBadge && (
+              // Clicavel: abre o modal (link / motivo da reprovacao)
+              <button
+                type="button"
+                onClick={handleApprovalLinkClick}
+                title={approvalBadge.hint}
+                aria-label={`${approvalBadge.label}. ${approvalBadge.hint}`}
+                className={cn(
+                  "pointer-events-auto px-2 py-0.5 rounded text-[11px] font-medium shadow-sm hover:brightness-95 transition",
+                  approvalBadge.className
+                )}
+              >
+                {approvalBadge.label}
+              </button>
             )}
-          >
-            {validityBadge.shortLabel}
+            {validityBadge?.shortLabel && (
+              <span
+                className={cn(
+                  "px-2 py-0.5 rounded text-[11px] font-medium shadow-sm",
+                  validityBadge.className
+                )}
+              >
+                {validityBadge.shortLabel}
+              </span>
+            )}
           </div>
         )}
 
@@ -237,6 +272,16 @@ export const TemplateCard = ({
                   >
                     <CalendarClock className="size-4 mr-2" />
                     Validade
+                  </DropdownMenuItem>
+                )}
+
+                {onApprovalLink && (
+                  <DropdownMenuItem
+                    className="cursor-pointer"
+                    onClick={handleApprovalLinkClick}
+                  >
+                    <LinkIcon className="size-4 mr-2" />
+                    {approvalLinkLabel ?? "Link de aprovação"}
                   </DropdownMenuItem>
                 )}
 

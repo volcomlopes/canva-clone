@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Hono } from "hono";
-import { eq, and, or, desc, asc } from "drizzle-orm";
+import { eq, and, or, desc, asc, inArray } from "drizzle-orm";
 import { getCookie } from "hono/cookie";
 import { verifyAuth } from "@hono/auth-js";
 import { zValidator } from "@hono/zod-validator";
@@ -11,6 +11,7 @@ import { projects, projectsInsertSchema, users, templateCategories } from "@/db/
 import { logActivity } from "@/lib/activity-log";
 import { getSellerAudienceFilter } from "@/lib/template-audience-filter";
 import { getSellerValidityFilter } from "@/lib/template-validity-filter";
+import { getSellerApprovalFilter, canSeeApprovalStatus } from "@/lib/template-approval-filter";
 
 // Marca efetiva no contexto Hono:
 // super_admin usa a marca do cookie (atuando); os demais, a propria.
@@ -34,11 +35,13 @@ const app = new Hono()
       z.object({
         page: z.coerce.number(),
         limit: z.coerce.number(),
+        // "open" = so templates em aprovacao (pending/rejected). So admin.
+        approval: z.enum(["open"]).optional(),
       }),
     ),
     async (c) => {
       const auth = c.get("authUser");
-      const { page, limit } = c.req.valid("query");
+      const { page, limit, approval } = c.req.valid("query");
 
       if (!auth.token?.id) {
         return c.json({ data: [] });
@@ -60,12 +63,39 @@ const app = new Hono()
         return c.json({ data: [] });
       }
 
-      // Publico (segmentacao) e validade (datas): so restringem a visao do
-      // VENDEDOR. Admin recebe undefined = sem filtro (and() ignora undefined).
+      // Filtro "Pendentes" da galeria (so admin): oficiais da marca em
+      // aprovacao. Vendedor nunca ve esse material: recebe lista vazia.
+      if (approval === "open") {
+        const isAdmin = dbUser?.role === "brand_admin" || dbUser?.role === "super_admin";
+        if (!isAdmin) {
+          return c.json({ data: [] });
+        }
+
+        const data = await db
+          .select()
+          .from(projects)
+          .where(
+            and(
+              eq(projects.isTemplate, true),
+              eq(projects.brandId, effectiveBrandId),
+              eq(projects.templateVisibility, "official"),
+              inArray(projects.approvalStatus, ["pending", "rejected"]),
+            )
+          )
+          .limit(limit)
+          .offset((page - 1) * limit)
+          .orderBy(desc(projects.updatedAt));
+
+        return c.json({ data });
+      }
+
+      // Publico (segmentacao), validade (datas) e aprovacao: so restringem a
+      // visao do VENDEDOR. Admin recebe undefined = sem filtro (and() ignora undefined).
       const audienceFilter = await getSellerAudienceFilter(dbUser);
       const validityFilter = getSellerValidityFilter(dbUser);
+      const approvalFilter = getSellerApprovalFilter(dbUser);
 
-      // Lista templates: oficiais da marca (respeitando o publico) + pessoais do proprio usuario
+      // Lista templates: oficiais da marca (respeitando os filtros) + pessoais do proprio usuario
       const data = await db
         .select()
         .from(projects)
@@ -74,7 +104,7 @@ const app = new Hono()
             eq(projects.isTemplate, true),
             eq(projects.brandId, effectiveBrandId),
             or(
-              and(eq(projects.templateVisibility, "official"), audienceFilter, validityFilter),
+              and(eq(projects.templateVisibility, "official"), audienceFilter, validityFilter, approvalFilter),
               and(
                 eq(projects.templateVisibility, "personal"),
                 eq(projects.userId, auth.token.id as string),
@@ -401,11 +431,14 @@ const app = new Hono()
       // Template oficial da MESMA marca: pode ler (mesmo nao sendo dono).
       // Isso permite ao vendedor ler metadados do template de origem
       // (ex: pagesLocked) sem poder edita-lo.
+      // Material NAO aprovado (pending/rejected) so e legivel para admin da
+      // marca / super_admin: vendedor recebe 404 (brand protection).
       const isOfficialSameBrand =
         target.isTemplate === true &&
         target.templateVisibility === "official" &&
         !!target.brandId &&
-        target.brandId === effectiveBrandId;
+        target.brandId === effectiveBrandId &&
+        canSeeApprovalStatus(dbUser?.role, target.approvalStatus);
 
       // SUPER_ADMIN OVERRIDE (suporte): super_admin abre qualquer projeto,
       // de qualquer marca, pra dar suporte. Nao muda a propriedade (userId).
@@ -513,6 +546,8 @@ const app = new Hono()
         thumbnailUrl?: string;
         categoryId?: string | null;
         pagesLocked?: boolean;
+        requiresApproval?: boolean;
+        pageThumbnails?: unknown;
       };
       try {
         body = await c.req.json();
@@ -521,6 +556,20 @@ const app = new Hono()
       }
 
       const mode = body.mode === "update" ? "update" : "create";
+
+      // Laminas (multipagina): lista de URLs https. Ausente = nao mexe (update)
+      // / sem laminas (create). Lista vazia = limpa (template virou 1 pagina ou
+      // falhou gerar). Qualquer item invalido descarta a lista inteira.
+      let pageThumbnails: string | null | undefined = undefined;
+      if (Array.isArray(body.pageThumbnails)) {
+        const list = body.pageThumbnails;
+        const valid =
+          list.length <= 30 &&
+          list.every(
+            (u) => typeof u === "string" && u.length <= 500 && u.startsWith("https://")
+          );
+        pageThumbnails = valid && list.length > 0 ? JSON.stringify(list) : null;
+      }
 
         
       // Busca role e brandId
@@ -607,6 +656,7 @@ const app = new Hono()
             height: project.height,
             thumbnailUrl: body.thumbnailUrl || project.thumbnailUrl,
             pagesLocked: body.pagesLocked ?? false,
+            ...(pageThumbnails !== undefined ? { pageThumbnails } : {}),
             updatedAt: new Date(),
           })
           .where(eq(projects.id, targetId))
@@ -670,6 +720,13 @@ const app = new Hono()
           templateVisibility: visibility,
           templateCategoryId: categoryId,
           pagesLocked: body.pagesLocked ?? false,
+          // Aprovacao: so template OFICIAL pode nascer "pending" (invisivel
+          // pro vendedor ate aprovar). Pessoal ignora a flag.
+          approvalStatus:
+            visibility === "official" && body.requiresApproval === true
+              ? "pending"
+              : null,
+          pageThumbnails: pageThumbnails ?? null,
           createdAt: new Date(),
           updatedAt: new Date(),
         })
@@ -724,12 +781,14 @@ const app = new Hono()
         return c.json({ error: "Marca nao identificada" }, 400);
       }
 
-      // Mesmas regras de publico e validade da listagem: vendedor fora do
-      // publico ou do periodo nao usa o template nem pelo id direto.
+      // Mesmas regras de publico, validade e aprovacao da listagem: vendedor
+      // fora do publico, do periodo, ou com template nao aprovado nao usa o
+      // template nem pelo id direto.
       const audienceFilter = await getSellerAudienceFilter(dbUser);
       const validityFilter = getSellerValidityFilter(dbUser);
+      const approvalFilter = getSellerApprovalFilter(dbUser);
 
-      // Busca template (oficial respeitando o publico OU pessoal do usuario)
+      // Busca template (oficial respeitando os filtros OU pessoal do usuario)
       const [template] = await db
         .select()
         .from(projects)
@@ -739,7 +798,7 @@ const app = new Hono()
             eq(projects.isTemplate, true),
             eq(projects.brandId, effectiveBrandId),
             or(
-              and(eq(projects.templateVisibility, "official"), audienceFilter, validityFilter),
+              and(eq(projects.templateVisibility, "official"), audienceFilter, validityFilter, approvalFilter),
               and(
                 eq(projects.templateVisibility, "personal"),
                 eq(projects.userId, auth.token.id as string),
