@@ -488,7 +488,7 @@ export const Navbar = ({
         onClose={() => setApprovalTemplate(null)}
       />
 
-      <nav className="w-full flex items-center p-4 h-[68px] gap-x-8 border-b lg:pl-[34px]">
+      <nav className="w-full flex items-center p-4 h-[68px] shrink-0 gap-x-8 border-b lg:pl-[34px]">
         <Logo />
         <div className="w-full flex items-center gap-x-1 h-full">
           <DropdownMenu modal={false}>

@@ -173,7 +173,9 @@ export const Editor = ({ initialData }: EditorProps) => {
         activeTool={activeTool}
         onChangeActiveTool={onChangeActiveTool}
       />
-      <div className="absolute h-[calc(100%-68px)] w-full top-[68px] flex">
+      {/* Ocupa o que sobra abaixo da barra (flex), sem supor a altura da
+          barra nem que ela comeca no topo da tela (ex: faixa de impersonacao) */}
+      <div className="flex-1 min-h-0 w-full flex relative">
         <Sidebar
           activeTool={activeTool}
           onChangeActiveTool={onChangeActiveTool}
